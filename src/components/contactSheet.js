@@ -171,3 +171,24 @@ if (typeof window !== "undefined" && !window.__logoTop) {
     if (t.matches(".ab-brand, .nt-brand")) { [80, 450, 900].forEach((ms) => setTimeout(toTop, ms)); }
   }, true);
 }
+
+// footer: only "live" (clickable, white cursor) when it is really uncovered and under the pointer
+if (typeof window !== "undefined" && !window.__ftLive) {
+  window.__ftLive = 1;
+  let px = -1, py = -1;
+  const upd = () => { let on = false; document.querySelectorAll("[data-footer]").forEach((f) => { const r = f.getBoundingClientRect(), vis = r.height > 0 && r.top < window.innerHeight && r.bottom > 0; f.classList.toggle("ft-in", vis); if (vis && px >= r.left && px <= r.right && py >= Math.max(0, r.top) && py <= r.bottom) on = true; }); document.documentElement.classList.toggle("cur-ft", on); };
+  window.addEventListener("pointermove", (e) => { px = e.clientX; py = e.clientY; upd(); }, { passive: true });
+  document.addEventListener("scroll", upd, { passive: true, capture: true });
+  window.addEventListener("resize", upd);
+}
+
+// footer: only "live" (clickable, white cursor) when it is really uncovered and under the pointer
+if (typeof window !== "undefined" && !window.__ftLive) {
+  window.__ftLive = 1;
+  let px = -1, py = -1;
+  const upd = () => { let on = false; document.querySelectorAll("[data-footer]").forEach((f) => { const r = f.getBoundingClientRect(), vis = r.height > 0 && r.top < window.innerHeight && r.bottom > 0; f.classList.toggle("ft-in", vis); if (vis && px >= r.left && px <= r.right && py >= Math.max(0, r.top) && py <= r.bottom) on = true; }); document.documentElement.classList.toggle("cur-ft", on); };
+  window.addEventListener("pointermove", (e) => { px = e.clientX; py = e.clientY; upd(); }, { passive: true });
+  document.addEventListener("scroll", upd, { passive: true, capture: true });
+  window.addEventListener("resize", upd);
+}
+

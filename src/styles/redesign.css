@@ -287,3 +287,76 @@ body { background: var(--bg); color: var(--fg); transition: background-color .25
 
 /* same text rendering on every nav */
 .pnav, .pnav a, .ab-nav, .ab-nav a, .nt-nav, .nt-nav a { -webkit-font-smoothing: antialiased !important; -moz-osx-font-smoothing: grayscale !important; font-weight: 400 !important; }
+
+/* I do my best work: EB Garamond (strong selector) */
+html body main .manifesto.manifesto--read .about-intro-text, html body main .manifesto.manifesto--read .about-intro-text * { font-family: "EB Garamond", Garamond, Georgia, serif !important; }
+
+/* Creative Director card: white text on red */
+.xn-bar[style*="199, 1, 25"], .xn-bar[style*="#C70119"], .xn-bar[style*="#c70119"] { color: #fff !important; }
+
+/* About: keep only intro + facts beside the phone */
+.ab-flow > *:not(:first-child):not(.ab-facts) { display: none !important; }
+.ab-flow > .ab-facts { margin-top: clamp(40px, 6vh, 72px) !important; }
+
+/* nav: logo left / About + Works centred / Contact right; Notes hidden */
+.pnav, .ab-nav, .nt-nav { display: grid !important; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: clamp(20px, 3vw, 48px); }
+.pnav nav, .ab-nav nav, .nt-nav nav { display: contents !important; }
+.pnav > :not(nav), .ab-brand, .nt-brand { grid-column: 1; grid-row: 1; justify-self: start; }
+.pnav a[href="#about"], .ab-nav a[href="#about"], .nt-nav a[href="#about"] { grid-column: 2; grid-row: 1; }
+.pnav a[href="#works"], .ab-nav a[href="#works"], .nt-nav a[href="#works"] { grid-column: 3; grid-row: 1; }
+.pnav a[data-contact], .ab-nav a[data-contact], .nt-nav a[data-contact] { grid-column: 4; grid-row: 1; justify-self: end; }
+.pnav a[href="#notes"], .ab-nav a[href="#notes"], .nt-nav a[href="#notes"], .ft li:has(> a[href="#notes"]) { display: none !important; }
+
+
+/* same About–Works gap on every nav */
+.pnav, .ab-nav, .nt-nav { column-gap: clamp(20px, 3vw, 48px) !important; gap: 0 clamp(20px, 3vw, 48px) !important; }
+
+/* centre order: Works then About */
+.pnav a[href="#works"], .ab-nav a[href="#works"], .nt-nav a[href="#works"] { grid-column: 2 !important; }
+.pnav a[href="#about"], .ab-nav a[href="#about"], .nt-nav a[href="#about"] { grid-column: 3 !important; }
+
+
+
+
+/* About / Notes: no see-through gaps over the waiting footer, no bounce */
+.ab, .nt { overscroll-behavior: none !important; }
+.ab > :not([data-footer]):not(.ab-nav), .nt > :not([data-footer]):not(.nt-nav) { margin-top: 0 !important; margin-bottom: 0 !important; }
+.ab > .ab-exp { padding-top: calc(60px + clamp(56px, 7vw, 104px)) !important; padding-bottom: 72px !important; }
+.ab [data-footer], .nt [data-footer] { margin-top: 0 !important; }
+
+/* home page: no elastic bounce at the top / bottom */
+html, body { overscroll-behavior: none !important; }
+
+/* shorter footer */
+.ft2 { min-height: min(60vh, 580px) !important; }
+
+
+
+
+/* hidden footer never catches clicks */
+[data-footer] .ft2 { pointer-events: none; }
+[data-footer].ft-in .ft2 { pointer-events: auto; }
+
+
+/* footer cursor: white circle, text stays readable */
+html.cur-ft .cur { mix-blend-mode: normal !important; background: transparent !important; -webkit-backdrop-filter: grayscale(1) invert(1) brightness(1.2) !important; backdrop-filter: grayscale(1) invert(1) brightness(1.2) !important; }
+/* hero (phones): box behind portrait matches its dark red, hides address-bar gap */
+@media (max-width: 640px) { .slot { background: var(--indigo) !important; } }
+/* footer: socials column on the right, level with the buttons */
+.ft2-top { grid-template-columns: 1fr 16% !important; row-gap: clamp(24px,3.2vw,44px) !important; align-items: start !important; } .ft2-top > div { display: contents; } .ft2-h { grid-column: 1; grid-row: 1; } .ft2-btns { grid-column: 1; grid-row: 2; margin-top: 0 !important; } .ft2-top > nav { grid-column: 2; grid-row: 2; } .ft2-soc { line-height: 1.12 !important; } @media (max-width: 700px) { .ft2-top { grid-template-columns: 1fr !important; } .ft2-top > nav { grid-column: 1; grid-row: 3; } }
+/* footer (phones): full-screen, content at the bottom, buttons in one row, socials on the right, centred bar */
+@media (max-width: 700px) { .ft2 { min-height: 0 !important; padding-top: 56px !important; } .ft2-top { row-gap: 20px !important; } .ft2-h { font-size: 34px !important; } .ft2-btns { flex-wrap: nowrap !important; gap: min(8px, 1.8vw) !important; } .ft2-top { grid-template-columns: minmax(0, 1fr) !important; } .ft2-pill { padding: 11px min(12px, 2.4vw) !important; gap: min(8px, 1.6vw) !important; font-size: min(9px, 2.25vw) !important; letter-spacing: .08em !important; white-space: nowrap; } .ft2-top > nav { justify-self: end; } .ft2-soc { display: block !important; font-size: 22px !important; } .ft2-name { margin-top: 48px !important; } .ft2-bar { flex-direction: column !important; align-items: center !important; text-align: center; gap: 6px !important; padding: 12px 0 18px !important; } .ft2-info { flex-direction: column; align-items: center; gap: 2px !important; } }
+/* footer (phones): no local time or page links */
+@media (max-width: 700px) { .ft2-info > span:has(.ft2-time), .ft2-bar > nav { display: none !important; } }
+/* footer: black instead of red */
+[data-footer], [data-footer] .ft2 { background: #000 !important; } .ft2-pill:hover, .ft2-pill:focus-visible { color: #000 !important; }
+/* footer: no reveal, scrolls normally */
+[data-footer] { clip-path: none !important; -webkit-clip-path: none !important; height: auto !important; } [data-footer] .ft2 { position: relative !important; }
+/* footer: outer wrapper black too */
+html body [data-footer] { background: #000 !important; }
+/* footer: outer wrapper black too */
+html body [data-footer] { background: #000 !important; }
+/* footer: close 1px seam above it */
+html body [data-footer] { margin-top: -1px !important; position: relative; z-index: 3; }
+/* footer: kill red top border (footer.ft) */
+html body footer.ft, html body footer.ft.ft-in, html body footer.ft[data-footer] { border-top: 0 !important; border-top-color: transparent !important; }

@@ -2,27 +2,27 @@
 /* experience node map: one component, built into every [data-xnet] container */
 (function () {
   var DATA = [
-    { id: 'curb', tag: 'Direction', role: 'Creative Director', co: 'Curb Studio', when: 'Jun 2023 \u2013 Present', where: 'India \u00b7 Hybrid', c: '#D26345', x: 58, y: 48, hub: true, pts: [
+    { id: 'curb', tag: 'Direction', role: 'Creative Director', co: 'Curb Studio', when: 'Jun 2023 \u2013 Present', where: 'India \u00b7 Hybrid', c: '#C70119', x: 58, y: 48, hub: true, pts: [
       "Work across brand strategy, creative direction, campaigns, and visual communication for businesses and emerging brands.",
       "Translate brand positioning into cohesive creative output across identities, digital experiences, content, and campaigns.",
       "Coordinate with clients and multidisciplinary collaborators to move projects from concept through execution."] },
-    { id: 'southwave', tag: 'Strategy', role: 'Brand Strategist (Freelance)', co: 'Southwave', when: 'Nov 2024 \u2013 Present', where: 'Hybrid', c: '#84C1D3', x: 84, y: 84, pts: [
+    { id: 'southwave', tag: 'Strategy', role: 'Brand Strategist (Freelance)', co: 'Southwave', when: 'Nov 2024 \u2013 Present', where: 'Hybrid', c: '#D4D4D4', x: 84, y: 84, pts: [
       "Work with the founding team on brand positioning, communication, and marketing within India's streetwear and fashion landscape.",
       "Develop content and campaign ideas for product storytelling, launches, and day-to-day brand communication.",
       "Direct and contribute to fashion shoots, supporting concepts, styling, locations, and visual output.",
       "Support in-store events, community initiatives, festival pop-ups, and brand activations, connecting content with real-world brand experiences."] },
-    { id: 'freeground', tag: 'Design', role: 'Creative Designer', co: 'Freeground Music Festival', when: 'Aug 2024 \u2013 Mar 2025', where: 'Kozhikode, Kerala \u00b7 Hybrid', c: '#C2AE67', x: 84, y: 50, pts: [
+    { id: 'freeground', tag: 'Design', role: 'Creative Designer', co: 'Freeground Music Festival', when: 'Aug 2024 \u2013 Mar 2025', where: 'Kozhikode, Kerala \u00b7 Hybrid', c: '#D4D4D4', x: 84, y: 50, pts: [
       "Contributed to social media content and audience-facing festival communication.",
       "Developed sponsorship pitch materials and ideated brand activation concepts for prospective partners.",
       "Supported art direction and experience planning for Road to Freeground, including signage, entrances, ticketing, and installation areas."] },
-    { id: 'global', tag: 'Design + Ops', role: 'Designer / Operations Manager', co: 'Global Degrees', when: 'Dec 2023 \u2013 Mar 2024', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#86CFBC', x: 84, y: 16, pts: [
+    { id: 'global', tag: 'Design + Ops', role: 'Designer / Operations Manager', co: 'Global Degrees', when: 'Dec 2023 \u2013 Mar 2024', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#D4D4D4', x: 84, y: 16, pts: [
       "Created social media designs and promotional posters, and maintained a content calendar for consistent communication.",
       "Supported operational coordination and helped respond to student enquiries through the application process."] },
-    { id: 'artifitia', tag: 'AR / Unity3D', role: 'Unity3D & AR Developer', co: 'Artifitia Solutions', when: 'Apr 2023 \u2013 Sep 2023', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#B69BC4', x: 34, y: 22, pts: [
+    { id: 'artifitia', tag: 'AR / Unity3D', role: 'Unity3D & AR Developer', co: 'Artifitia Solutions', when: 'Apr 2023 \u2013 Sep 2023', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#D4D4D4', x: 34, y: 22, pts: [
       "Helped prototype an AR-enabled 3D virtual studio for television news channels using Unity3D and Blender."] },
-    { id: 'softronicis', tag: 'MERN', role: 'MERN Stack Developer Intern', co: 'Softronicis', when: 'Jun 2023 \u2013 Nov 2023', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#B69BC4', x: 34, y: 76, pts: [
+    { id: 'softronicis', tag: 'MERN', role: 'MERN Stack Developer Intern', co: 'Softronicis', when: 'Jun 2023 \u2013 Nov 2023', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#D4D4D4', x: 34, y: 76, pts: [
       "Completed an internship in MERN stack development."] },
-    { id: 'iluzia', tag: 'AR / VR', role: 'Unity Developer & AR/VR Designer Intern', co: 'Iluzia Labs', when: 'Sep 2021 \u2013 Apr 2022', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#B69BC4', x: 10, y: 49, pts: [
+    { id: 'iluzia', tag: 'AR / VR', role: 'Unity Developer & AR/VR Designer Intern', co: 'Iluzia Labs', when: 'Sep 2021 \u2013 Apr 2022', where: 'Kozhikode, Kerala \u00b7 On-site', c: '#D4D4D4', x: 10, y: 49, pts: [
       "Designed and developed AR-enhanced educational projects, including an interactive textbook and children's playing-card experience.",
       "Contributed to VR projects and learned foundational 3D asset workflows using Blender."] }
   ];

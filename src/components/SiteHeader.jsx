@@ -156,7 +156,7 @@ export default function SiteHeader() {
           <a href="#about">About</a>
           <a href="#works">Works</a>
           <a href="#notes">Notes</a>
-          <a data-contact="" href="#contact">Contact</a>
+          <a data-contact="" href="#contact">Say hello</a>
         </nav>
       </header>
     </>

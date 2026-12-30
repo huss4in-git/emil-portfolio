@@ -90,3 +90,6 @@
   .manifesto--read .mf-dots { display: none !important; }
   .manifesto.manifesto--read h1.mf-a { color: #111 !important; }
 }
+
+/* paragraph in the same family as the headline */
+.manifesto.manifesto--read .about-intro-text, .manifesto.manifesto--read .about-intro-text * { font-family: "EB Garamond", Garamond, Georgia, serif !important; }

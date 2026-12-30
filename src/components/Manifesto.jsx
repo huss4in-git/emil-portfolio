@@ -103,6 +103,7 @@ export default function Manifesto() {
     const RED = '#C70119', R = 90, STEP = (window.innerWidth < 640 ? 2 : 3), SIZE = (window.innerWidth < 640 ? 1.25 : 2);
     let W = 0, H = 0, dpr = 1, pts = [], raf = 0, vis = false, rt = 0;
     const ptr = { x: -9999, y: -9999 };
+    const edge = () => { const u = Math.random(); if (u < 0.62) { const s = Math.random() * 4 | 0, o = -Math.random() * 0.04; return s === 0 ? [Math.random(), o] : s === 1 ? [Math.random(), 1 - o] : s === 2 ? [o, Math.random()] : [1 - o, Math.random()]; } return [Math.random(), Math.random()]; };
 
     // turn every word into dots, remembering which word each dot belongs to
     const sample = () => {
@@ -128,7 +129,7 @@ export default function Manifesto() {
         o.fillText(s.textContent, b.left - r.left, b.top - r.top + b.height / 2);
         const d = o.getImageData(x0, y0, w, h).data;
         for (let y = 0; y < h; y += STEP) for (let x = 0; x < w; x += STEP) {
-          if (d[(y * w + x) * 4 + 3] > 128) pts.push({ ox: x0 + x, oy: y0 + y, x: x0 + x, y: y0 + y, vx: 0, vy: 0, w: wi, a: Math.random() * 6.283, s: 0.3 + Math.random() });
+          if (d[(y * w + x) * 4 + 3] > 128) pts.push({ ox: x0 + x, oy: y0 + y, x: x0 + x, y: y0 + y, vx: 0, vy: 0, w: wi, a: Math.random() * 6.283, s: 0.3 + Math.random(), st: edge(), d: Math.random() * 0.35, cu: (Math.random() - 0.5) * 0.56 });
         }
       });
     };
@@ -139,7 +140,8 @@ export default function Manifesto() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       const alphas = spans.map((s) => parseFloat(s.style.opacity || '1'));
-      const out = parseFloat(el.dataset.out || "0"), e = out * out * (3 - 2 * out), spread = Math.max(W, H) * 0.6;
+      const out = parseFloat(el.dataset.out || "0"), e = out * out * (3 - 2 * out), spread = 0;
+      const er = el.getBoundingClientRect(), vh = window.innerHeight, kin = window.innerWidth < 640 ? 1 : Math.min(1, Math.max(0, (vh * 0.8 - er.top) / (vh * 0.75)));
       if (e >= 0.999 || alphas.every((a) => a < 0.01)) return;
       const fg = document.documentElement.classList.contains('sw-dark') ? '#fff' : '#111';
       const paths = new Map();
@@ -154,7 +156,8 @@ export default function Manifesto() {
         const key = p.w * 2 + (Math.abs(p.x - p.ox) + Math.abs(p.y - p.oy) > 6 ? 1 : 0);
         let path = paths.get(key);
         if (!path) { path = new Path2D(); paths.set(key, path); }
-        path.rect(p.x + Math.cos(p.a) * p.s * e * spread - SIZE / 2, p.y + Math.sin(p.a) * p.s * e * spread - SIZE / 2, SIZE, SIZE);
+        let bx = p.x, by = p.y; if (kin < 1) { const t = Math.min(1, Math.max(0, (kin - p.d) / 0.65)), q = 1 - Math.pow(1 - t, 4), ax = p.st[0] * W, ay = p.st[1] * H, dx = p.x - ax, dy = p.y - ay, kk = Math.sin(Math.PI * q) * p.cu; bx = ax + dx * q - dy * kk; by = ay + dy * q + dx * kk; }
+        path.rect(bx + Math.cos(p.a) * p.s * e * spread - SIZE / 2, by + Math.sin(p.a) * p.s * e * spread - SIZE / 2, SIZE, SIZE);
       }
       paths.forEach((path, key) => {
         ctx.globalAlpha = alphas[key >> 1] * (1 - e);

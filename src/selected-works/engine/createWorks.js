@@ -366,7 +366,7 @@ export function createWorks({ els, projects, hooks }) {
     } else if (gal.mesh.visible) gal.hide();
     if (hov !== hovShown) {
       hovShown = hov;
-      if (hov >= 0) { tip.innerHTML = '<span>' + pad(hov + 1) + '</span>' + 'Open ↗'; tip.classList.add('on'); }
+      if (hov >= 0) { tip.innerHTML = 'Open ↗'; tip.classList.add('on'); }
       else tip.classList.remove('on');
       dot.classList.toggle('hov', hov >= 0);
     }

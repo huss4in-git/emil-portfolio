@@ -176,3 +176,9 @@ html.sw-on:not(.ab-open):not(.nt-open), html.sw-on:not(.ab-open):not(.nt-open) b
 .xsec:not(.ab-exp) { margin-top: 15vh !important; }
 .xsec:not(.ab-exp) { padding-top: 4vh !important; }
 html.ab-open .xsec:not(.ab-exp), html.nt-open .xsec:not(.ab-exp) { visibility: hidden !important; }
+
+/* Seven roles: About page only */
+.xsec:not(.ab-exp) { display: none !important; }
+
+/* card names start hidden (no flash before the carousel positions them) */
+.sw-name { opacity: 0; }
