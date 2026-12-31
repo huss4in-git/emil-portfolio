@@ -33,7 +33,7 @@ main { position: relative; }
 .works .pin { position: sticky; top: 0; height: calc(var(--vh, 1vh) * 100); overflow: hidden; }
 .works a { position: absolute; left: 50%; top: 50%; width: min(47vw, 84vh); height: 88vh; transform: translate(-50%, -50%); pointer-events: none; }
 .works a[data-on=true] { pointer-events: auto; }
-@media (max-width: 699px) { .works { --per: 62; } .works a { top: 48%; width: 94vw; height: 54vh; } }
+@media (max-width: 699px) { .works { --per: 120; /* room for the phone to glide; a swipe is always one project */ } .works a { top: 48%; width: 94vw; height: 54vh; } }
 @media (hover: hover) { .works a, .card { cursor: none; } }
 footer { padding: clamp(80px, 12vw, 190px) clamp(16px, 3vw, 48px) 32px; }
 [data-rule] { height: 1px; width: 100%; }
