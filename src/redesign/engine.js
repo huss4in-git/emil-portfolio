@@ -21,6 +21,7 @@ const RIPPLE_TINT = [0.09, 0.07, 0.66];  // colour dark areas take inside a clic
 const GLASS_BLUR = 39;                    // project panel: how soft the pictures are behind the glass
 const GLASS_TINT = 'rgba(240,240,240,.108)';   // project panel: the pale tint of the glass
 const WORKS_WEIGHT = 0.14;               // selected works: lower = floatier
+const COLOR_IN = 950, COLOR_OUT = 800;   // selected works: black and white to colour and back, ms
 const FROST_IN = 850, FROST_OUT = 650;   // ms
 
 const PAPER = '#fff', INK = '#141416', MAX = 4;
@@ -41,8 +42,17 @@ function picture(src) {
   }
   return pictures.get(src);
 }
-const widthOf = (m) => m.videoWidth || m.naturalWidth || 0;
-const heightOf = (m) => m.videoHeight || m.naturalHeight || 0;
+const widthOf = (m) => m.videoWidth || m.naturalWidth || (m.getContext ? m.width : 0);
+const heightOf = (m) => m.videoHeight || m.naturalHeight || (m.getContext ? m.height : 0);
+// the same picture in black and white, made once
+function gray(src) {
+  if (src[0] === '#') { const n = parseInt(src.slice(1), 16), v = Math.round((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11); return `#${v.toString(16).padStart(2, '0').repeat(3)}`; }
+  const key = 'bw:' + src; if (pictures.has(key)) return key;
+  const m = picture(src), w = widthOf(m); if (!w || m.videoWidth) return src;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = heightOf(m);
+  g.drawImage(m, 0, 0); g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, c.width, c.height);
+  pictures.set(key, c); return key;
+}
 
 function cover(g, src, x, y, w, h, zoom = 1, ox = 0, oy = 0) {
   if (src[0] === '#') { g.fillStyle = src; g.fillRect(x, y, w, h); return true; }
@@ -284,7 +294,7 @@ export function createEngine({ view, pill }) {
   /* ---------- selected works (Home) ---------- */
   let shown = null, lastScroll = 0;
   const lift = new WeakMap();
-  function unit() { return small ? vw / 640 : Math.min(vw / 1280, vh / 720); }
+  function unit() { return small ? Math.min(vw / 390, vh / 760) : Math.min(vw / 1280, vh / 720); }
   // when scrolling stops between two projects, the page itself eases on to the next one,
   // always in the direction you were scrolling, never back.
   // (picture and scroll position always agree, so the next scroll starts exactly where you see it)
@@ -298,6 +308,25 @@ export function createEngine({ view, pill }) {
     if (Math.abs(goal - at) < 1) { at = goal; easing = false; }
     window.scrollTo(0, at);
   }
+  // black and white to colour: a circle with a soft white rim grows from the bottom of the picture
+  const touch = matchMedia('(hover: none)').matches, color = new WeakMap(), sheet = document.createElement('canvas');
+  function drawTile(src, x, y, w, h, t) {
+    if (t >= 1) { cover(ctx, src, x, y, w, h); return; }
+    if (t > 0) { const x1 = snap(x + w), y1 = snap(y + h); x = snap(x); y = snap(y); w = x1 - x; h = y1 - y; }   // whole pixels, so no outline shows through
+    cover(ctx, gray(src), x, y, w, h); if (t <= 0) return;
+    const e = smooth(t), size = Math.hypot(w / 2, h), rim = size * 0.34 * Math.min(1, 0.25 + e * 2), R = e * (size + rim * 1.5), out = R + rim * 0.5;
+    const cx = w / 2, at = (v) => clamp(v / out, 0, 1), W2 = Math.ceil(w * dpr), H2 = Math.ceil(h * dpr);
+    if (sheet.width < W2 || sheet.height < H2) { sheet.width = Math.max(sheet.width, W2); sheet.height = Math.max(sheet.height, H2); }
+    const g = sheet.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalCompositeOperation = 'copy';
+    cover(g, src, 0, 0, w, h, 1 + 0.1 * (1 - e)); g.globalCompositeOperation = 'destination-in';
+    let m = g.createRadialGradient(cx, h, 0, cx, h, out);
+    m.addColorStop(0, '#000'); m.addColorStop(at(R - rim * 1.2), '#000'); m.addColorStop(at(R - rim * 0.2), 'rgba(0,0,0,0)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m; g.fillRect(0, 0, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.drawImage(sheet, 0, 0, W2, H2, x, y, W2 / dpr, H2 / dpr);
+    m = ctx.createRadialGradient(x + cx, y + h, 0, x + cx, y + h, out);
+    for (const [v, a] of [[-1.5, 0], [-1.05, 0.35], [-0.65, 0.9], [-0.4, 1], [-0.1, 0.85], [0.2, 0.35], [0.5, 0]]) m.addColorStop(at(R + rim * v), `rgba(255,255,255,${a})`);
+    ctx.fillStyle = m; ctx.fillRect(x, y, w, h); ctx.restore();
+  }
   function drawWorks(now, dt) {
     const { root, items, hits } = page.works, box = root.getBoundingClientRect(), last = items.length - 1;
     const progress = clamp(-box.top / (box.height - vh), 0, 1), target = progress * last;
@@ -307,36 +336,61 @@ export function createEngine({ view, pill }) {
     hits.forEach((el, i) => { const is = i === active && Math.abs(shown - i) < 0.3; if (el.dataset.on !== String(is)) { el.dataset.on = is; el.tabIndex = is ? 0 : -1; } });
     const oy = clamp(box.top, 0, vh * 2) + Math.min(0, box.bottom - vh);   // the pinned screen, as it enters and leaves
     if (box.bottom < 0 || oy >= vh) return false;
-    const k = unit(), cy0 = snap(oy) + vh * (small ? 0.43 : 0.5); let over = false;
+    const k = unit(), cy0 = snap(oy) + vh * (small ? 0.48 : 0.5); let over = false;
     const order = items.map((_, i) => i).sort((a, b) => Math.abs(b - shown) - Math.abs(a - shown));
     for (const i of order) {
       const d = i - shown, a = Math.abs(d); if (a > 1.6) continue;
-      const near = Math.min(a, 1), cy = cy0 + Math.sign(d) * (near * 0.46 + Math.max(a - 1, 0) * 0.4) * vh;
+      const near = Math.min(a, 1), cy = cy0 + Math.sign(d) * (near * (small ? 0.45 : 0.46) + Math.max(a - 1, 0) * 0.4) * vh;
       const s = k * (1 - near * 0.45), soft = smooth(near * 1.5), alpha = 1 - near * 0.4;
-      for (const t of items[i].tiles) {
+      const tiles = (small && items[i].phone) || items[i].tiles; let here = hits[i].matches(':focus-visible') || (touch && a < 0.06 && Math.abs(oy) < vh * 0.3), tone = color.get(items[i]) || 0;
+      for (const t of tiles) {
         const [src, x0, y0, w0, h0] = t; let x = vw / 2 + x0 * s, y = cy + y0 * s, w = w0 * s, h = h0 * s;
-        const hit = a < 0.25 && !overUI && px >= x && px <= x + w && py >= y && py <= y + h; if (hit) over = true;
+        const hit = a < 0.25 && !overUI && px >= x && px <= x + w && py >= y && py <= y + h; if (hit) over = here = true;
         const l = (lift.get(t) || 0) + ((hit ? 1 : 0) - (lift.get(t) || 0)) * 0.12; lift.set(t, l);
         x -= w * 0.02 * l; y -= h * 0.02 * l; w *= 1 + 0.04 * l; h *= 1 + 0.04 * l;
         if (y > vh + 40 || y + h < -40) continue;
         if (soft > 0.01) { const pad = 26; ctx.globalAlpha = alpha * Math.min(1, soft * 3);
-          const f = s; ctx.drawImage(blurred(src, w0, h0, 7, pad, 0.3), x - pad * f, y - pad * f, w + pad * 2 * f, h + pad * 2 * f); }
-        ctx.globalAlpha = alpha * (1 - soft); if (soft < 0.99) cover(ctx, src, x, y, w, h);
+          const f = s; ctx.drawImage(blurred(gray(src), w0, h0, 7, pad, 0.3), x - pad * f, y - pad * f, w + pad * 2 * f, h + pad * 2 * f); }
+        ctx.globalAlpha = alpha * (1 - soft); if (soft < 0.99) drawTile(src, x, y, w, h, tone);
       }
+      color.set(items[i], calm ? +here : clamp(tone + (here ? dt / COLOR_IN : -dt / COLOR_OUT), 0, 1));
     }
     ctx.globalAlpha = 1;
     // number and name roll like a counter
     const fs = clamp(vw * 0.0245, 18, 40), lh = fs * 1.15, step = Math.floor(shown), r = step + clamp((shown - step - 0.3) / 0.4, 0, 1);
-    const ly0 = small ? oy + vh * 0.8 : cy0, m = vw * (small ? 0.05 : 0.058);
+    const all = '/' + String(items.length).padStart(2, '0');
+    if (small) { sideLabels(items, all, r, cy0); return over && 'View project'; }
+    const ly0 = cy0, m = vw * 0.058;
     ctx.save(); ctx.beginPath(); ctx.rect(0, ly0 - lh / 2, vw, lh); ctx.clip();
     ctx.fillStyle = INK; ctx.textBaseline = 'middle'; ctx.font = `400 ${fs}px ${SANS}`; ctx.textAlign = 'left';
     const nw = ctx.measureText('02').width;
-    ctx.textAlign = 'left'; ctx.fillText('/' + String(items.length).padStart(2, '0'), m + nw, ly0 + fs * 0.04);
+    ctx.textAlign = 'left'; ctx.fillText(all, m + nw, ly0 + fs * 0.04);
     items.forEach((p, i) => { const y = ly0 + (i - r) * lh + fs * 0.04; if (Math.abs(i - r) > 1.1) return;
       ctx.textAlign = 'right'; ctx.fillText(String(i + 1).padStart(2, '0'), m + nw, y);
       ctx.textAlign = 'right'; ctx.fillText(p.name.toUpperCase(), vw - m, y); });
     ctx.restore();
     return over && 'View project';
+  }
+
+  // phones: number and name stand sideways at the edges: black on the page, white over dark pictures
+  const strip = document.createElement('canvas'), letters = document.createElement('canvas');
+  function sideLabels(items, all, r, y) {
+    const fs = clamp(vw * 0.077, 24, 40), lh = Math.ceil(fs * 1.15), len = Math.min(vh, Math.ceil(fs * 10)), W2 = Math.round(lh * dpr), H2 = Math.round(len * dpr);
+    const side = (x, draw) => {
+      const X = Math.round((x - lh / 2) * dpr), Y = Math.round((y - len / 2) * dpr);
+      for (const c of [strip, letters]) { c.width = W2; c.height = H2; }
+      const l = letters.getContext('2d'), g = strip.getContext('2d');
+      l.setTransform(dpr, 0, 0, dpr, 0, 0); l.translate(lh / 2, len / 2); l.rotate(-Math.PI / 2); l.fillStyle = '#000'; l.textBaseline = 'middle'; l.font = `400 ${fs}px ${SANS}`; draw(l);
+      g.fillStyle = PAPER; g.fillRect(0, 0, W2, H2); g.drawImage(scene, -X, -Y);                       // what lies under the words
+      g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, W2, H2);     // without its colour
+      g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, W2, H2);        // the other way round
+      g.globalCompositeOperation = 'overlay'; for (let i = 0; i < 4; i++) g.drawImage(strip, 0, 0);     // and close to pure black or white
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(letters, 0, 0);
+      ctx.drawImage(strip, X / dpr, Y / dpr, W2 / dpr, H2 / dpr);
+    };
+    side(24, (g) => { g.textAlign = 'left'; const nw = g.measureText('02').width, x0 = -(nw + g.measureText(all).width) / 2; g.fillText(all, x0 + nw, fs * 0.04);
+      g.textAlign = 'right'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(String(i + 1).padStart(2, '0'), x0 + nw, (i - r) * lh + fs * 0.04); }); });
+    side(vw - 24, (g) => { g.textAlign = 'center'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(p.name.toUpperCase(), 0, (i - r) * lh + fs * 0.04); }); });
   }
 
   /* ---------- project page: pictures drift behind frosted glass ---------- */
@@ -542,7 +596,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
       page = next; shown = null; wide = wideTo = 0; fx = fcx = fv = 0; pan.vx = pan.vy = 0; born = performance.now();
       const all = [...(next.gallery?.media || []), ...(next.field?.media || []), ...(next.works?.items.flatMap((i) => i.tiles.map((t) => t[0])) || [])].filter((s) => s[0] !== '#');
       build(); measure();
-      Promise.all(all.map((s) => picture(s).decode?.().catch(() => {}))).then(() => { if (page === next) { build(); measure(); } });
+      Promise.all(all.map((s) => picture(s).decode?.().catch(() => {}))).then(() => { if (page !== next) return; build(); measure();
+        next.works?.items.forEach((p, i) => setTimeout(() => p.tiles.forEach((t) => gray(t[0])), 60 * i)); });   // black and white copies, ready before they are needed
     },
     intro() { born = performance.now(); },
     widen(v) { wideTo = v ? 1 : 0; },

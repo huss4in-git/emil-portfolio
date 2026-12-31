@@ -8,6 +8,7 @@
  * selected   the five projects in the scroll section on Home, in order
  *   tiles      [picture, x, y, width, height], measured from the centre of the screen
  *              on the 1280 x 720 design
+ *   phone      the same pictures for phones, on a screen 390 wide
  */
 const files = import.meta.glob('./images/*.jpg', { eager: true, import: 'default' });
 const img = (name) => files[`./images/${name}.jpg`];
@@ -49,17 +50,24 @@ export const projects = [
 
 export const selected = [
   { id: 'pachakuth', name: 'Pachakuth', tiles: [
-    ['#6575d8', -286, -306, 215, 184], ['#ffcdcd', 66, -343, 199, 249], ['#d8ff70', -246, -43, 278, 215], [img('pachakuth'), 83, 15, 190, 249]] },
+    ['#6575d8', -286, -306, 215, 184], ['#ffcdcd', 66, -343, 199, 249], ['#d8ff70', -246, -43, 278, 215], [img('pachakuth'), 83, 15, 190, 249]],
+    phone: [['#6575d8', -183, -176, 112, 96], ['#ffcdcd', -8, -186, 150, 184], ['#d8ff70', 50, 12, 133, 103], [img('pachakuth'), -128, 2, 164, 215]] },
   { id: 'solon', name: 'Solon', tiles: [
     [img('solon-2'), -119, -159, 301, 297], [img('solon-1'), -273, -304, 189, 183], [img('solon-3'), 66, -342, 199, 249],
-    [img('southwave'), -268, -14, 266, 346], [img('solon-4'), 83, 15, 189, 249]] },
+    [img('southwave'), -268, -14, 266, 346], [img('solon-4'), 83, 15, 189, 249]],
+    phone: [[img('solon-2'), -92, -70, 176, 174], [img('solon-1'), -183, -186, 118, 114], [img('solon-3'), 28, -196, 134, 168],
+      [img('southwave'), -183, 12, 160, 208], [img('solon-4'), 52, 24, 131, 173]] },
   { id: 'subspace', name: 'Subspace', tiles: [
     [subspace[0], -330, -290, 320, 180], [subspace[1], 40, -250, 288, 162], [subspace[7], -250, -60, 250, 160],
-    [subspace[3], 30, -30, 352, 198], [subspace[2], -200, 140, 266, 150]] },
+    [subspace[3], 30, -30, 352, 198], [subspace[2], -200, 140, 266, 150]],
+    phone: [[subspace[0], -183, -188, 196, 110], [subspace[1], 26, -150, 157, 88], [subspace[7], -183, -64, 128, 72],
+      [subspace[3], -42, -48, 225, 127], [subspace[2], -150, 92, 214, 120]] },
   { id: 'bermito', name: 'Bermito', tiles: [
-    [img('bermito'), -300, -300, 272, 192], [img('bermito-envelope'), 30, -280, 250, 248], ['#ffe016', -250, -50, 220, 270], ['#3d3500', 20, 20, 260, 170]] },
+    [img('bermito'), -300, -300, 272, 192], [img('bermito-envelope'), 30, -280, 250, 248], ['#ffe016', -250, -50, 220, 270], ['#3d3500', 20, 20, 260, 170]],
+    phone: [[img('bermito'), -183, -182, 156, 110], [img('bermito-envelope'), -12, -160, 172, 170], ['#ffe016', -168, -58, 138, 170], ['#3d3500', -16, 24, 199, 130]] },
   { id: 'southwave', name: 'Southwave', tiles: [
-    ['#62f2af', -286, -306, 215, 184], ['#62f2af', 26, -341, 300, 297], ['#62f2af', -268, -14, 266, 346], ['#62f2af', 36, 73, 258, 138]] },
+    ['#62f2af', -286, -306, 215, 184], ['#62f2af', 26, -341, 300, 297], ['#62f2af', -268, -14, 266, 346], ['#62f2af', 36, 73, 258, 138]],
+    phone: [['#62f2af', -183, -176, 112, 96], ['#62f2af', -8, -190, 156, 154], ['#62f2af', -150, -20, 176, 228], ['#62f2af', 40, 26, 143, 77]] },
 ];
 
 // endless gallery on Home
