@@ -327,22 +327,22 @@ export function createEngine({ view, pill, site }) {
   let shown = null, lastScroll = 0;
   const lift = new WeakMap();
   function unit() { return small ? Math.min(vw / 390, vh / 760) : Math.min(vw / 1280, vh / 720); }
-  // Between two projects the pictures land on the next one, always in the direction you were scrolling, never back.
-  // On touch they start landing as soon as the swipe can't carry any further than that project, and carry on at the
-  // speed they already have. The scroll position itself is only put right once the phone has stopped moving it.
-  let dir = 1, prevY = 0, lastInput = 0, touching = false, speed = 0, frameY = 0;
-  let goal = null, pace = 0, bias = 0, mine = -1, gliding = false;   // gliding: landing while the phone is still scrolling
+  // On touch the phone itself stops the page on a project, one per swipe (scroll-snap in styles.css), and the pictures just follow.
+  // With a mouse, the pictures land on the next project when scrolling stops, in the direction you were scrolling, never back.
+  let dir = 1, prevY = 0, lastInput = 0, touching = false;
+  let goal = null, pace = 0, bias = 0, mine = -1, helped = false;
   function release() {                                   // the visitor takes over: go on from what is on screen
     if (goal !== null && page?.works) { const box = page.works.root.getBoundingClientRect(), last = page.works.items.length - 1; bias = shown - clamp(-box.top / (box.height - vh), 0, 1) * last; }
     goal = null;
   }
-  function land(now, progress, last, step) {
-    if (goal !== null || touching || dragging || progress <= 0 || progress >= 1) return;
-    const p = progress * last, next = clamp(dir > 0 ? Math.ceil(p - 0.05) : Math.floor(p + 0.05), 0, last), idle = now - Math.max(lastInput, lastScroll) > 130;
-    if (idle) { goal = next; gliding = false; return; }
-    if (!touch || now - lastInput < 50) return;
-    const end = p + (speed * 500) / step;                // where the phone's own glide is going to stop
-    if (end > 0 && end < last && (dir > 0 ? end <= next + 0.1 : end >= next - 0.1)) { goal = next; gliding = true; }
+  function land(now, progress, last, span) {
+    if (goal !== null || touching || dragging || progress <= 0 || progress >= 1 || now - Math.max(lastInput, lastScroll) <= (inner ? 260 : 130)) return;
+    const p = progress * last;
+    if (inner) {                                         // the phone left it between two projects after all: glide to the nearest, once per swipe
+      const away = Math.round(p) - p; if (!helped && Math.abs(away) > 0.02) { helped = true; pane.scrollTo({ top: scrolled() + away * span, behavior: 'smooth' }); }
+      return;
+    }
+    goal = clamp(dir > 0 ? Math.ceil(p - 0.05) : Math.floor(p + 0.05), 0, last);
   }
   // black and white to colour: a circle with a soft white rim grows from the bottom of the picture
   const color = new WeakMap(), sheet = document.createElement('canvas');
@@ -376,7 +376,6 @@ export function createEngine({ view, pill, site }) {
       if (Math.abs(shown - goal) < 0.0005 && Math.abs(pace) < 0.005) { shown = goal; pace = 0; }
     } else { shown += (target + bias - shown) * (1 - Math.pow(1 - (touch ? WORKS_TOUCH : WORKS_WEIGHT), dt / 16.7)); pace = dt ? ((shown - before) / dt) * 1000 : 0; }
     if (goal !== null && !touching && now - Math.max(lastInput, lastScroll) > 130) {
-      gliding = false;
       const y = scrolled() + box.top + shown * span; if (Math.abs(y - scrolled()) > 0.75) { pane.scrollTo(0, y); mine = scrolled(); }
     }
     const active = Math.round(shown);
@@ -581,8 +580,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     const raw = now - lastDraw, dt = Math.min(50, raw); lastDraw = now;
     slow = raw < 200 && raw > 27 ? slow + 1 : Math.max(0, slow - 2);          // weak graphics: draw fewer pixels
     if (slow > 50 && dpr > 1) { dpr = Math.max(1, dpr - 0.5); slow = 0; build(); bars.forEach(paintBar); }
-    const at = scrolled(); if (raw > 0 && raw < 400) speed += ((at - frameY) / raw - speed) * 0.5; frameY = at; labels.on = false;
-    const sy = snap(at), hold = !dragging && page.gallery && (sy > 1 || now - lastScroll < 160);
+    labels.on = false;
+    const sy = snap(scrolled()), hold = !dragging && page.gallery && (sy > 1 || now - lastScroll < 160);
     if (hold) { pan.vx = pan.vy = 0; pan.x = pan.cx; pan.y = pan.cy; }
     else if (!dragging && page.gallery) { pan.x += pan.vx; pan.y += pan.vy; pan.vx *= FRICTION; pan.vy *= FRICTION; if (!calm) { pan.x -= DRIFT * (dt / 16.7); pan.y -= DRIFT * 0.5 * (dt / 16.7); } }
     if (!hold) { mx += (tx - mx) * 0.028; my += (ty - my) * 0.028; }
@@ -632,10 +631,10 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   };
   on(window, 'pointerup', end); on(window, 'pointercancel', end);
   on(document.documentElement, 'pointerleave', () => { px = py = -1; });
-  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); release(); }, { passive: true });
+  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); helped = false; release(); }, { passive: true });
   on(window, 'touchstart', () => { touching = true; }, { passive: true });
   for (const e of ['touchend', 'touchcancel']) on(window, e, () => { touching = false; lastInput = performance.now(); }, { passive: true });
-  on(inner ? site : window, 'scroll', () => { const y = scrolled(), own = Math.abs(y - mine) < 1.5; mine = -1; if (!own) { if (Math.abs(y - prevY) > 0.5) dir = Math.sign(y - prevY); lastScroll = performance.now(); if (!gliding) release(); } prevY = y; }, { passive: true });
+  on(inner ? site : window, 'scroll', () => { const y = scrolled(), own = Math.abs(y - mine) < 1.5; mine = -1; if (!own) { if (Math.abs(y - prevY) > 0.5) dir = Math.sign(y - prevY); lastScroll = performance.now(); release(); } prevY = y; }, { passive: true });
   on(window, 'wheel', (e) => {
     if (e.ctrlKey || !page || document.documentElement.classList.contains('contact')) return;
     if (page.field) { if (e.target.closest?.('.panel-text') && small) return; e.preventDefault(); fx -= (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.9; }

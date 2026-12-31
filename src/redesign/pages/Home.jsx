@@ -20,6 +20,7 @@ export default function Home({ engine, onContact }) {
       <section className="statement"><p>Making good ideas bigger,<br /> better, bolder and real in all the<br /> right ways.</p></section>
       <section className="works" ref={works} aria-label="Selected works" style={{ height: `calc(var(--vh, 1vh) * (100 + ${selected.length} * var(--per, ${SCROLL_PER_PROJECT})))` }}>
         <h2 className="sr">Selected works</h2>
+        {selected.map((p, i) => <i key={p.id} className="stop" style={{ '--i': i / (selected.length - 1) }} />)}
         <div className="pin">{selected.map((p) => <a key={p.id} href={`#project-${p.id}`} aria-label={`View ${p.name}`} data-on="false" />)}</div>
       </section>
       <Footer />
