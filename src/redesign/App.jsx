@@ -18,14 +18,15 @@ const read = () => {
 };
 
 export default function App() {
-  const view = useRef(null), pill = useRef(null), engine = useRef(null);
+  const view = useRef(null), site = useRef(null), pill = useRef(null), engine = useRef(null);
   const [route, setRoute] = useState(read), [ready, setReady] = useState(false), [leaving, setLeaving] = useState(false), [contact, setContact] = useState(false);
-  const now = useRef(route);
+  const now = useRef(route), toTop = () => { scrollTo(0, 0); site.current?.scrollTo(0, 0); };
 
   useEffect(() => {
     document.documentElement.classList.remove('pre');
-    history.scrollRestoration = 'manual'; scrollTo(0, 0);
-    const e = (engine.current = createEngine({ view: view.current, pill: pill.current })); setReady(true);
+    document.documentElement.classList.toggle('inner', matchMedia('(hover: none) and (pointer: coarse)').matches);   // touch: the page scrolls inside #site, see engine.js
+    history.scrollRestoration = 'manual'; toTop();
+    const e = (engine.current = createEngine({ view: view.current, pill: pill.current, site: site.current })); setReady(true);
     let stop; document.fonts.load('400 80px "EB Garamond"').catch(() => {}).then(() => { stop = runLoader(() => e.intro()); });
     return () => { stop?.(); e.destroy(); };
   }, []);
@@ -33,9 +34,9 @@ export default function App() {
   // fade the page out, swap it, fade back in
   useEffect(() => {
     const change = () => {
-      const next = read(); if (next === now.current) { scrollTo(0, 0); return; }
+      const next = read(); if (next === now.current) { toTop(); return; }
       now.current = next; setLeaving(true);
-      engine.current.cover(() => { scrollTo(0, 0); setRoute(now.current); setLeaving(false); });
+      engine.current.cover(() => { toTop(); setRoute(now.current); setLeaving(false); });
     };
     addEventListener('hashchange', change); return () => removeEventListener('hashchange', change);
   }, []);
@@ -47,7 +48,7 @@ export default function App() {
 
   return <>
     <canvas id="view" ref={view} aria-hidden="true" />
-    <div id="site" className={leaving ? 'leaving' : ''} inert={contact ? '' : undefined}>
+    <div id="site" ref={site} className={leaving ? 'leaving' : ''} inert={contact ? '' : undefined}>
       {ready && (project ? <Project key={route} project={project} {...props} />
         : route === 'projects' ? <Projects {...props} />
         : route === 'about' ? <About {...props} />

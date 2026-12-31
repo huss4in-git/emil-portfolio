@@ -20,7 +20,8 @@ const GLASS_FRINGE = 0.21;               // width of the rainbow inside it, shar
 const RIPPLE_TINT = [0.09, 0.07, 0.66];  // colour dark areas take inside a click ripple
 const GLASS_BLUR = 39;                    // project panel: how soft the pictures are behind the glass
 const GLASS_TINT = 'rgba(240,240,240,.108)';   // project panel: the pale tint of the glass
-const WORKS_WEIGHT = 0.14;               // selected works: lower = floatier
+const WORKS_WEIGHT = 0.2, WORKS_TOUCH = 0.36;   // selected works: how closely they follow the scroll (mouse, finger); lower = floatier
+const WORKS_LAND = 10;                   // selected works: how fast they land on a project; higher = quicker
 const COLOR_IN = 950, COLOR_OUT = 800;   // selected works: black and white to colour and back, ms
 const FROST_IN = 850, FROST_OUT = 650;   // ms
 
@@ -41,6 +42,12 @@ function picture(src) {
     pictures.set(src, el);
   }
   return pictures.get(src);
+}
+// phones: keep a ready-to-draw copy at the size a phone can show, so nothing is decoded or shrunk while scrolling
+function lighten(src) {
+  const m = picture(src), w = m.naturalWidth, h = m.naturalHeight; if (!w || m.getContext) return;
+  const f = Math.min(1, 800 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * f); c.height = Math.round(h * f);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height); pictures.set(src, c);
 }
 const widthOf = (m) => m.videoWidth || m.naturalWidth || (m.getContext ? m.width : 0);
 const heightOf = (m) => m.videoHeight || m.naturalHeight || (m.getContext ? m.height : 0);
@@ -92,8 +99,10 @@ function blurred(src, w, h, radius, pad, scale) {
     for (let i = 0; i < f.length; i += 4) { const a = f[i + 3] || 1; im.data[i] = f[i] / a; im.data[i + 1] = f[i + 1] / a; im.data[i + 2] = f[i + 2] / a; im.data[i + 3] = f[i + 3] * 255; }
     g.putImageData(im, 0, 0);
   } catch (e) { /* picture from another site: stays sharp */ }
+  // hand over a plain copy: the one above lives in main memory and would be sent to the graphics chip again on every draw
+  const out = document.createElement('canvas'); out.width = c.width; out.height = c.height; out.getContext('2d').drawImage(c, 0, 0);
   if (blurs.size > 160) blurs.clear();
-  blurs.set(key, c); return c;
+  blurs.set(key, out); return out;
 }
 
 const VERT = `attribute vec2 p; varying vec2 uv;
@@ -101,6 +110,7 @@ void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 const FRAG = `precision highp float;
 varying vec2 uv; uniform sampler2D tex; uniform vec2 size; uniform vec4 rip[${MAX}]; uniform vec3 tint;
 uniform float bend, lens, fringe; uniform vec4 panel, navBox, footBox; uniform sampler2D navTex, footTex;
+uniform sampler2D labTex; uniform vec4 lab; uniform vec2 labX;   // sideways labels on phones: top, width, height, strength; left edges
 float ink2d(sampler2D t, vec4 b, vec2 p){ vec2 q = (p - b.xy)/b.zw; return b.z > 0. && q.x >= 0. && q.x <= 1. && q.y >= 0. && q.y <= 1. ? texture2D(t, q).a : 0.; }
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 // one wavefront of water, for the click ripple
@@ -114,6 +124,16 @@ float crest(float s, float wid, float wobble, float power, vec2 dir, inout vec2 
 // what lies one full glass height further in, and it flattens out to nothing at the inner side.
 float bevel(float d){ float u = clamp(1. - d/lens, 0., 1.); return lens*(1. - sqrt(max(0., 1. - u*u))); }
 vec2 mirror(vec2 v){ return 1. - abs(1. - abs(v)); }
+// the page, with the sideways labels on it: black on light, white on dark
+vec3 see(vec2 p){
+  vec2 m = mirror(p/size); vec3 c = texture2D(tex, m).rgb; if(lab.w <= 0.) return c;
+  vec2 q = m*size; float v = (q.y - lab.x)/lab.z, l = (q.x - labX.x)/lab.y, r = (q.x - labX.y)/lab.y, a = 0.;
+  if(v < 0. || v > 1.) return c;
+  if(l >= 0. && l <= 1.) a = texture2D(labTex, vec2(l*.5, v)).a; else if(r >= 0. && r <= 1.) a = texture2D(labTex, vec2(.5 + r*.5, v)).a;
+  if(a <= 0.) return c;
+  float g = 1. - dot(c, vec3(.3,.59,.11)); for(int i=0;i<4;i++) g = g < .5 ? 2.*g*g : 1. - 2.*(1.-g)*(1.-g);
+  return mix(c, vec3(g), a*lab.w);
+}
 void main(){
   vec2 px = uv*size, off = vec2(0.), split = vec2(0.); float ink = 0.;
   for(int i=0;i<${MAX};i++){
@@ -129,7 +149,7 @@ void main(){
   bool frost = px.x > panel.x && px.x < panel.x+panel.z && px.y > panel.y && px.y < panel.y+panel.w;
   if(frost){ off = vec2(0.); split = vec2(0.); ink = 0.; }
   vec3 col = vec3(0.), sum = vec3(0.);
-  vec2 q = px + off;
+  vec2 q = px + off; bool still = dot(split,split) + dot(off,off) < 1e-8;   // no click ripple here: one look per step is enough
   float t = frost ? 0. : bevel(px.y), b = frost ? 0. : bevel(size.y - px.y);
   if(t + b > .01){
     // edge glass: light spreads into a soft rainbow, red a little lower and blue a little higher
@@ -139,12 +159,13 @@ void main(){
       float dy = fract(float(k)*.618) - .5;                         // tiny vertical shifts keep the steep part smooth
       float t2 = bevel(max(0., px.y + dy)), b2 = bevel(max(0., size.y - px.y - dy));
       vec2 p2 = q + vec2(0., dy + t2 - b2 + s*fringe*(t2 + b2));
-      col += w*vec3(texture2D(tex,mirror((p2+split)/size)).r, texture2D(tex,mirror(p2/size)).g, texture2D(tex,mirror((p2-split)/size)).b); sum += w;
+      col += w*(still ? see(p2) : vec3(see(p2+split).r, see(p2).g, see(p2-split).b)); sum += w;
     }
     col /= sum;
-  } else for(int k=-1;k<=1;k++){
+  } else if(still) col = see(q);
+  else for(int k=-1;k<=1;k++){
     vec2 p2 = q + (frost ? vec2(0.) : vec2(float(k)*.35, float(k)*.7)*step(.01, dot(off,off)));
-    col += vec3(texture2D(tex,mirror((p2+split)/size)).r, texture2D(tex,mirror(p2/size)).g, texture2D(tex,mirror((p2-split)/size)).b)/3.;
+    col += vec3(see(p2+split).r, see(p2).g, see(p2-split).b)/3.;
   }
   float dark = 1. - dot(col, vec3(.299,.587,.114));
   col = mix(col, tint, ink*smoothstep(.25,.95,dark));
@@ -165,7 +186,11 @@ void main(){
   gl_FragColor = vec4(col,1.);
 }`;
 
-export function createEngine({ view, pill }) {
+export function createEngine({ view, pill, site }) {
+  // On touch screens the page scrolls inside #site (html.inner in styles.css). If the document itself scrolled, Safari's
+  // address bar would shrink and grow with it, and everything painted here freezes while that happens.
+  const inner = document.documentElement.classList.contains('inner'), pane = inner ? site : document.scrollingElement;
+  const scrolled = () => pane.scrollTop;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = document.createElement('canvas');
   const ctx = scene.getContext('2d');
@@ -191,7 +216,7 @@ export function createEngine({ view, pill }) {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']])
       gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
-    uni = Object.fromEntries(['size', 'rip', 'tint', 'bend', 'lens', 'fringe', 'panel', 'navBox', 'footBox', 'navTex', 'footTex'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    uni = Object.fromEntries(['size', 'rip', 'tint', 'bend', 'lens', 'fringe', 'panel', 'navBox', 'footBox', 'navTex', 'footTex', 'labTex', 'lab', 'labX'].map((n) => [n, gl.getUniformLocation(prog, n)]));
   }
   /* menu and footer: sharp, above the glass, and drawn in the same frame as the page so they can't slip against it */
   const bars = ['.nav', 'footer'].map((sel, i) => {
@@ -201,6 +226,10 @@ export function createEngine({ view, pill }) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.activeTexture(gl.TEXTURE0); }
     return bar;
   });
+  const labels = { tex: null, key: '', top: 0, w: 1, h: 1, left: 0, right: 0, on: false };   // see sideLabels
+  if (gl) { labels.tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, labels.tex);
+    for (const [k, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.activeTexture(gl.TEXTURE0); }
   let hovered = null;
   function paintBar(bar) {
     const el = (bar.el = page?.root?.querySelector(bar.sel) || null); if (!el) { bar.w = 0; return; }
@@ -238,6 +267,7 @@ export function createEngine({ view, pill }) {
     gl.uniform2f(uni.size, vw, vh); gl.uniform4fv(uni.rip, data); gl.uniform3fv(uni.tint, RIPPLE_TINT);
     gl.uniform1f(uni.bend, RIPPLE_BEND); gl.uniform1f(uni.lens, GLASS_HEIGHT); gl.uniform1f(uni.fringe, GLASS_FRINGE);
     bars.forEach((b, i) => { const n = i ? 'foot' : 'nav'; gl.uniform1i(uni[n + 'Tex'], b.unit); if (b.w) gl.uniform4f(uni[n + 'Box'], b.x, barY(b), b.w, b.h); else gl.uniform4f(uni[n + 'Box'], 0, 0, 0, 0); });
+    gl.uniform1i(uni.labTex, 3); gl.uniform4f(uni.lab, labels.top, labels.w, labels.h, labels.on ? 1 - smooth(veil) : 0); gl.uniform2f(uni.labX, labels.left, labels.right);
     const p = page?.field ? panelRect() : [0, 0, 0, 0]; gl.uniform4f(uni.panel, ...p);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -253,7 +283,8 @@ export function createEngine({ view, pill }) {
   let press = 1, dragging = false, lx, ly;
 
   function build() {
-    vw = innerWidth; vh = innerHeight; small = vw < 700;
+    vw = innerWidth; vh = inner ? site.clientHeight : innerHeight; small = vw < 700; labels.key = '';
+    document.documentElement.style.setProperty('--vh', vh / 100 + 'px');   // the HTML uses exactly the same height
     scene.width = view.width = Math.round(vw * dpr); scene.height = view.height = Math.round(vh * dpr);
     const list = page?.gallery?.media; tiles = []; if (!list) return;
     cw = small ? 300 : clamp(vw / 3.3, 390, 560); ch = small ? 300 : 345;
@@ -292,24 +323,29 @@ export function createEngine({ view, pill }) {
   }
 
   /* ---------- selected works (Home) ---------- */
+  const touch = matchMedia('(hover: none)').matches;
   let shown = null, lastScroll = 0;
   const lift = new WeakMap();
   function unit() { return small ? Math.min(vw / 390, vh / 760) : Math.min(vw / 1280, vh / 720); }
-  // when scrolling stops between two projects, the page itself eases on to the next one,
-  // always in the direction you were scrolling, never back.
-  // (picture and scroll position always agree, so the next scroll starts exactly where you see it)
-  let dir = 1, prevY = 0, lastInput = 0, easing = false, at = 0, touching = false;
-  function settle(now, dt, progress, last, box) {
-    if (touching || dragging || progress <= 0 || progress >= 1 || now - Math.max(lastInput, easing ? 0 : lastScroll) < 130) { easing = false; return; }
-    const p = progress * last, next = clamp(dir > 0 ? Math.ceil(p - 0.05) : Math.floor(p + 0.05), 0, last);
-    const goal = scrollY + box.top + (next / last) * (box.height - vh);
-    if (!easing) { if (Math.abs(goal - scrollY) < 2) return; easing = true; at = scrollY; }
-    at += (goal - at) * (1 - Math.pow(0.92, dt / 16.7));
-    if (Math.abs(goal - at) < 1) { at = goal; easing = false; }
-    window.scrollTo(0, at);
+  // Between two projects the pictures land on the next one, always in the direction you were scrolling, never back.
+  // On touch they start landing as soon as the swipe can't carry any further than that project, and carry on at the
+  // speed they already have. The scroll position itself is only put right once the phone has stopped moving it.
+  let dir = 1, prevY = 0, lastInput = 0, touching = false, speed = 0, frameY = 0;
+  let goal = null, pace = 0, bias = 0, mine = -1, gliding = false;   // gliding: landing while the phone is still scrolling
+  function release() {                                   // the visitor takes over: go on from what is on screen
+    if (goal !== null && page?.works) { const box = page.works.root.getBoundingClientRect(), last = page.works.items.length - 1; bias = shown - clamp(-box.top / (box.height - vh), 0, 1) * last; }
+    goal = null;
+  }
+  function land(now, progress, last, step) {
+    if (goal !== null || touching || dragging || progress <= 0 || progress >= 1) return;
+    const p = progress * last, next = clamp(dir > 0 ? Math.ceil(p - 0.05) : Math.floor(p + 0.05), 0, last), idle = now - Math.max(lastInput, lastScroll) > 130;
+    if (idle) { goal = next; gliding = false; return; }
+    if (!touch || now - lastInput < 50) return;
+    const end = p + (speed * 500) / step;                // where the phone's own glide is going to stop
+    if (end > 0 && end < last && (dir > 0 ? end <= next + 0.1 : end >= next - 0.1)) { goal = next; gliding = true; }
   }
   // black and white to colour: a circle with a soft white rim grows from the bottom of the picture
-  const touch = matchMedia('(hover: none)').matches, color = new WeakMap(), sheet = document.createElement('canvas');
+  const color = new WeakMap(), sheet = document.createElement('canvas');
   function drawTile(src, x, y, w, h, t) {
     if (t >= 1) { cover(ctx, src, x, y, w, h); return; }
     if (t > 0) { const x1 = snap(x + w), y1 = snap(y + h); x = snap(x); y = snap(y); w = x1 - x; h = y1 - y; }   // whole pixels, so no outline shows through
@@ -330,8 +366,19 @@ export function createEngine({ view, pill }) {
   function drawWorks(now, dt) {
     const { root, items, hits } = page.works, box = root.getBoundingClientRect(), last = items.length - 1;
     const progress = clamp(-box.top / (box.height - vh), 0, 1), target = progress * last;
-    settle(now, dt, progress, last, box);
-    shown = !Number.isFinite(shown) || shown === null || calm ? target : shown + (target - shown) * (1 - Math.pow(1 - WORKS_WEIGHT, dt / 16.7));
+    const span = (box.height - vh) / last, before = shown; land(now, progress, last, span);
+    if (goal !== null && (progress <= 0 || progress >= 1) && Math.abs(target - goal) > 0.01) release();
+    bias *= Math.exp(-dt / 220); if (Math.abs(bias) < 0.001) bias = 0;
+    if (!Number.isFinite(shown) || shown === null || calm) { shown = goal ?? target; pace = 0; }
+    else if (goal !== null) {                            // a soft spring without overshoot, exact for any frame length
+      const t = dt / 1000, x = shown - goal, c = pace + WORKS_LAND * x, e = Math.exp(-WORKS_LAND * t);
+      shown = goal + (x + c * t) * e; pace = (pace - WORKS_LAND * c * t) * e;
+      if (Math.abs(shown - goal) < 0.0005 && Math.abs(pace) < 0.005) { shown = goal; pace = 0; }
+    } else { shown += (target + bias - shown) * (1 - Math.pow(1 - (touch ? WORKS_TOUCH : WORKS_WEIGHT), dt / 16.7)); pace = dt ? ((shown - before) / dt) * 1000 : 0; }
+    if (goal !== null && !touching && now - Math.max(lastInput, lastScroll) > 130) {
+      gliding = false;
+      const y = scrolled() + box.top + shown * span; if (Math.abs(y - scrolled()) > 0.75) { pane.scrollTo(0, y); mine = scrolled(); }
+    }
     const active = Math.round(shown);
     hits.forEach((el, i) => { const is = i === active && Math.abs(shown - i) < 0.3; if (el.dataset.on !== String(is)) { el.dataset.on = is; el.tabIndex = is ? 0 : -1; } });
     const oy = clamp(box.top, 0, vh * 2) + Math.min(0, box.bottom - vh);   // the pinned screen, as it enters and leaves
@@ -376,6 +423,19 @@ export function createEngine({ view, pill }) {
   const strip = document.createElement('canvas'), letters = document.createElement('canvas');
   function sideLabels(items, all, r, y) {
     const fs = clamp(vw * 0.077, 24, 40), lh = Math.ceil(fs * 1.15), len = Math.min(vh, Math.ceil(fs * 10)), W2 = Math.round(lh * dpr), H2 = Math.round(len * dpr);
+    const number = (g) => { g.textAlign = 'left'; const nw = g.measureText('02').width, x0 = -(nw + g.measureText(all).width) / 2; g.fillText(all, x0 + nw, fs * 0.04);
+      g.textAlign = 'right'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(String(i + 1).padStart(2, '0'), x0 + nw, (i - r) * lh + fs * 0.04); }); };
+    const name = (g) => { g.textAlign = 'center'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(p.name.toUpperCase(), 0, (i - r) * lh + fs * 0.04); }); };
+    if (gl) {                                            // only the letters are drawn here, and only when they roll; the shader turns them black or white
+      const at = (x) => Math.round((x - lh / 2) * dpr) / dpr, key = r.toFixed(3);
+      Object.assign(labels, { on: true, top: Math.round((y - len / 2) * dpr) / dpr, w: W2 / dpr, h: H2 / dpr, left: at(24), right: at(vw - 24) });
+      if (labels.key === key) return; labels.key = key;
+      if (letters.width !== W2 * 2 || letters.height !== H2) { letters.width = W2 * 2; letters.height = H2; }
+      const l = letters.getContext('2d'); l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, W2 * 2, H2);
+      [number, name].forEach((draw, i) => { l.save(); l.beginPath(); l.rect(i * W2, 0, W2, H2); l.clip(); l.setTransform(dpr, 0, 0, dpr, i * W2, 0); l.translate(lh / 2, len / 2); l.rotate(-Math.PI / 2);
+        l.fillStyle = '#000'; l.textBaseline = 'middle'; l.font = `400 ${fs}px ${SANS}`; draw(l); l.restore(); });
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, labels.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, letters); gl.activeTexture(gl.TEXTURE0); return;
+    }
     const side = (x, draw) => {
       const X = Math.round((x - lh / 2) * dpr), Y = Math.round((y - len / 2) * dpr);
       for (const c of [strip, letters]) { c.width = W2; c.height = H2; }
@@ -388,9 +448,7 @@ export function createEngine({ view, pill }) {
       g.globalCompositeOperation = 'destination-in'; g.drawImage(letters, 0, 0);
       ctx.drawImage(strip, X / dpr, Y / dpr, W2 / dpr, H2 / dpr);
     };
-    side(24, (g) => { g.textAlign = 'left'; const nw = g.measureText('02').width, x0 = -(nw + g.measureText(all).width) / 2; g.fillText(all, x0 + nw, fs * 0.04);
-      g.textAlign = 'right'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(String(i + 1).padStart(2, '0'), x0 + nw, (i - r) * lh + fs * 0.04); }); });
-    side(vw - 24, (g) => { g.textAlign = 'center'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(p.name.toUpperCase(), 0, (i - r) * lh + fs * 0.04); }); });
+    side(24, number); side(vw - 24, name);
   }
 
   /* ---------- project page: pictures drift behind frosted glass ---------- */
@@ -444,7 +502,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   function measure() {
     words = []; shots = []; rules = []; fills = []; dots = []; live = [];
     const root = page?.root; if (!root) return; bars.forEach(paintBar);
-    const sy = scrollY, range = document.createRange(), pins = new Map();
+    const sy = scrolled(), range = document.createRange(), pins = new Map();
     // things inside [data-live] move on their own (sticky), so they are placed relative to it
     const pin = (el, r) => {
       const host = el.closest('[data-live]'); if (!host) return { x: r.left, y: r.top + sy, w: r.width, h: r.height };
@@ -467,7 +525,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     root.querySelectorAll('[data-dots]').forEach((el) => dots.push({ on: el.dataset.dots.split(',').map(Number), ...pin(el, el.getBoundingClientRect()) }));
   }
   function drawPage(dt) {
-    const sy = snap(scrollY); let over = false;
+    const sy = snap(scrolled()); let over = false;
     for (const p of live) p.y = snap(p.el.getBoundingClientRect().top);
     const top = (i) => (i.pin ? i.pin.y + snap(i.y) : snap(i.y) - sy), seen = (y, h) => y < vh + 60 && y + h > -60;
     for (const f of fills) { const y = top(f); if (seen(y, f.h)) { ctx.fillStyle = f.color; ctx.fillRect(f.x, y, f.w, f.h); } }
@@ -523,7 +581,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     const raw = now - lastDraw, dt = Math.min(50, raw); lastDraw = now;
     slow = raw < 200 && raw > 27 ? slow + 1 : Math.max(0, slow - 2);          // weak graphics: draw fewer pixels
     if (slow > 50 && dpr > 1) { dpr = Math.max(1, dpr - 0.5); slow = 0; build(); bars.forEach(paintBar); }
-    const sy = snap(scrollY), hold = !dragging && page.gallery && (sy > 1 || now - lastScroll < 160);
+    const at = scrolled(); if (raw > 0 && raw < 400) speed += ((at - frameY) / raw - speed) * 0.5; frameY = at; labels.on = false;
+    const sy = snap(at), hold = !dragging && page.gallery && (sy > 1 || now - lastScroll < 160);
     if (hold) { pan.vx = pan.vy = 0; pan.x = pan.cx; pan.y = pan.cy; }
     else if (!dragging && page.gallery) { pan.x += pan.vx; pan.y += pan.vy; pan.vx *= FRICTION; pan.vy *= FRICTION; if (!calm) { pan.x -= DRIFT * (dt / 16.7); pan.y -= DRIFT * 0.5 * (dt / 16.7); } }
     if (!hold) { mx += (tx - mx) * 0.028; my += (ty - my) * 0.028; }
@@ -556,7 +615,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   on(window, 'pointerdown', (e) => {
     tap = free(e.target) ? { x: e.clientX, y: e.clientY } : null;
     if (!tap || e.button) return;
-    if (page?.field || (page?.gallery && e.clientY < vh - scrollY)) { dragging = true; lx = e.clientX; ly = e.clientY; pan.vx = pan.vy = fv = 0; document.documentElement.classList.add('dragging'); }
+    if (page?.field || (page?.gallery && e.clientY < vh - scrolled())) { dragging = true; lx = e.clientX; ly = e.clientY; pan.vx = pan.vy = fv = 0; document.documentElement.classList.add('dragging'); }
   });
   on(window, 'pointermove', (e) => {
     const h = e.target instanceof Element ? e.target.closest('.nav a, footer a') : null;
@@ -568,36 +627,38 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     if (page.field) { fx += dx * 1.2; fv = calm ? 0 : dx * 0.7; } else { pan.x += dx; if (e.pointerType !== 'touch') pan.y += dy; pan.vx = calm ? 0 : dx * 0.6; pan.vy = calm || e.pointerType === 'touch' ? 0 : dy * 0.6; }
   });
   const end = (e) => {
-    if (tap && e.type === 'pointerup' && page?.drop && e.clientY < vh - scrollY && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 7) ripple(e.clientX, e.clientY);
+    if (tap && e.type === 'pointerup' && page?.drop && e.clientY < vh - scrolled() && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 7) ripple(e.clientX, e.clientY);
     tap = null; dragging = false; document.documentElement.classList.remove('dragging');
   };
   on(window, 'pointerup', end); on(window, 'pointercancel', end);
   on(document.documentElement, 'pointerleave', () => { px = py = -1; });
-  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); easing = false; }, { passive: true });
+  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); release(); }, { passive: true });
   on(window, 'touchstart', () => { touching = true; }, { passive: true });
   for (const e of ['touchend', 'touchcancel']) on(window, e, () => { touching = false; lastInput = performance.now(); }, { passive: true });
-  on(window, 'scroll', () => { const y = scrollY; if (!easing && Math.abs(y - prevY) > 0.5) dir = Math.sign(y - prevY); prevY = y; lastScroll = performance.now(); }, { passive: true });
+  on(inner ? site : window, 'scroll', () => { const y = scrolled(), own = Math.abs(y - mine) < 1.5; mine = -1; if (!own) { if (Math.abs(y - prevY) > 0.5) dir = Math.sign(y - prevY); lastScroll = performance.now(); if (!gliding) release(); } prevY = y; }, { passive: true });
   on(window, 'wheel', (e) => {
     if (e.ctrlKey || !page || document.documentElement.classList.contains('contact')) return;
     if (page.field) { if (e.target.closest?.('.panel-text') && small) return; e.preventDefault(); fx -= (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.9; }
-    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { if (page.gallery && scrollY < 2) { e.preventDefault(); pan.x -= e.deltaX * 0.6; } }
+    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { if (page.gallery && scrolled() < 2) { e.preventDefault(); pan.x -= e.deltaX * 0.6; } }
   }, { passive: false });
   on(window, 'keydown', (e) => {
     const k = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (!k || !page) return;
-    if (page.field) { if (calm) fx += k * 160; else fv = k * 14; } else if (page.gallery && scrollY < vh) { if (calm) pan.x += k * 120; else pan.vx = k * 9; }
+    if (page.field) { if (calm) fx += k * 160; else fv = k * 14; } else if (page.gallery && scrolled() < vh) { if (calm) pan.x += k * 120; else pan.vx = k * 9; }
   });
   let timer; const again = () => { clearTimeout(timer); timer = setTimeout(() => { build(); measure(); }, 120); };
-  on(window, 'resize', again); on(document.fonts, 'loadingdone', again);
+  on(window, 'resize', () => { if (innerWidth !== vw || (inner ? site.clientHeight : innerHeight) !== vh) again(); }); on(document.fonts, 'loadingdone', again);
   requestAnimationFrame(frame);
 
   return {
     ripple, measure,
     setPage(next) {                                // called by every page once its HTML is in place
-      page = next; shown = null; wide = wideTo = 0; fx = fcx = fv = 0; pan.vx = pan.vy = 0; born = performance.now();
+      page = next; shown = goal = null; bias = pace = 0; wide = wideTo = 0; fx = fcx = fv = 0; pan.vx = pan.vy = 0; born = performance.now();
       const all = [...(next.gallery?.media || []), ...(next.field?.media || []), ...(next.works?.items.flatMap((i) => i.tiles.map((t) => t[0])) || [])].filter((s) => s[0] !== '#');
       build(); measure();
-      Promise.all(all.map((s) => picture(s).decode?.().catch(() => {}))).then(() => { if (page !== next) return; build(); measure();
-        next.works?.items.forEach((p, i) => setTimeout(() => p.tiles.forEach((t) => gray(t[0])), 60 * i)); });   // black and white copies, ready before they are needed
+      Promise.all(all.map((s) => picture(s).decode?.().catch(() => {}))).then(() => { if (page !== next) return; if (small && touch) new Set(all).forEach(lighten); build(); measure();
+        // black and white copies and their soft versions, one per turn, ready before they are needed
+        const jobs = (next.works?.items || []).flatMap((p) => ((small && p.phone) || p.tiles).map(([src, , , w, h]) => () => blurred(gray(src), w, h, 7, 26, 0.3)));
+        const work = () => { if (!alive || page !== next || !jobs.length) return; jobs.shift()(); setTimeout(work, 24); }; work(); });
     },
     intro() { born = performance.now(); },
     widen(v) { wideTo = v ? 1 : 0; },
