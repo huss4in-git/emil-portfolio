@@ -20,8 +20,10 @@ const GLASS_FRINGE = 0.21;               // width of the rainbow inside it, shar
 const RIPPLE_TINT = [0.09, 0.07, 0.66];  // colour dark areas take inside a click ripple
 const GLASS_BLUR = 39;                    // project panel: how soft the pictures are behind the glass
 const GLASS_TINT = 'rgba(240,240,240,.108)';   // project panel: the pale tint of the glass
-const WORKS_WEIGHT = 0.2, WORKS_TOUCH = 0.36;   // selected works: how closely they follow the scroll (mouse, finger); lower = floatier
-const WORKS_LAND = 10;                   // selected works: how fast they land on a project; higher = quicker
+const WORKS_WEIGHT = 0.2;                // selected works with a mouse: how closely they follow the scroll; lower = floatier
+const WORKS_LAND = 10;                   // selected works with a mouse: how fast they land on a project; higher = quicker
+const SWIPE_LAND = 6.5;                  // selected works on phones: the same, after a swipe; higher = quicker
+const SWIPE_LENGTH = 0.62;               // selected works on phones: finger travel for one whole project, share of the screen
 const COLOR_IN = 950, COLOR_OUT = 800;   // selected works: black and white to colour and back, ms
 const FROST_IN = 850, FROST_OUT = 650;   // ms
 
@@ -327,22 +329,75 @@ export function createEngine({ view, pill, site }) {
   let shown = null, lastScroll = 0;
   const lift = new WeakMap();
   function unit() { return small ? Math.min(vw / 390, vh / 760) : Math.min(vw / 1280, vh / 720); }
-  // On touch the phone itself stops the page on a project, one per swipe (scroll-snap in styles.css), and the pictures just follow.
+  // On phones a swipe in here moves exactly one project (see swipe); everywhere else the phone scrolls as usual.
   // With a mouse, the pictures land on the next project when scrolling stops, in the direction you were scrolling, never back.
   let dir = 1, prevY = 0, lastInput = 0, touching = false;
-  let goal = null, pace = 0, bias = 0, mine = -1, helped = false;
+  let goal = null, pace = 0, bias = 0, mine = -1;
   function release() {                                   // the visitor takes over: go on from what is on screen
+    if (inner) return;
     if (goal !== null && page?.works) { const box = page.works.root.getBoundingClientRect(), last = page.works.items.length - 1; bias = shown - clamp(-box.top / (box.height - vh), 0, 1) * last; }
     goal = null;
   }
-  function land(now, progress, last, span) {
-    if (goal !== null || touching || dragging || progress <= 0 || progress >= 1 || now - Math.max(lastInput, lastScroll) <= (inner ? 260 : 130)) return;
+  function land(now, progress, last) {
+    if (goal !== null || touching || dragging || progress <= 0 || progress >= 1 || now - Math.max(lastInput, lastScroll) <= 130) return;
     const p = progress * last;
-    if (inner) {                                         // the phone left it between two projects after all: glide to the nearest, once per swipe
-      const away = Math.round(p) - p; if (!helped && Math.abs(away) > 0.02) { helped = true; pane.scrollTo({ top: scrolled() + away * span, behavior: 'smooth' }); }
-      return;
-    }
     goal = clamp(dir > 0 ? Math.ceil(p - 0.05) : Math.floor(p + 0.05), 0, last);
+  }
+  // a soft spring without overshoot, exact for any frame length
+  function spring(dt, power) {
+    const t = dt / 1000, x = shown - goal, c = pace + power * x, e = Math.exp(-power * t);
+    shown = goal + (x + c * t) * e; pace = (pace - power * c * t) * e;
+    if (Math.abs(shown - goal) < 0.0005 && Math.abs(pace) < 0.005) { shown = goal; pace = 0; }
+  }
+
+  // phones: while the works fill the screen, the finger moves the pictures and letting go lands on the next project, never further.
+  // Swiping up from the first project or down from the last one is left to the phone, so leaving feels like any other page.
+  let grab = null, near = 0, gap = 1, pinned = false, part = 0, count = 0, quiet = 0;     // part = scroll position inside the works, in projects
+  const swiped = new WeakSet();
+  function swipe(el) {
+    if (!inner || swiped.has(el)) return; swiped.add(el);
+    el.addEventListener('touchstart', (e) => {
+      grab = null; if (!pinned || e.touches.length > 1 || shown === null) return;
+      const y = e.touches[0].clientY; grab = { y, at: y, from: shown, base: goal ?? Math.round(shown), t: e.timeStamp, v: 0, moved: 0, own: null };
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      const g = grab; if (!g || g.own === false) return;
+      if (e.touches.length > 1) { drop(0); return; }
+      const y = e.touches[0].clientY, d = g.y - y; if (!d) return;
+      if (g.own === null) {
+        const there = Math.abs(g.from - g.base) < 0.05 && Math.abs(part - g.base) < 0.03;
+        g.own = !(there && ((d < 0 && g.base === 0) || (d > 0 && g.base === count))); if (!g.own) { goal = null; pace = 0; return; }
+      }
+      if (e.cancelable) { e.preventDefault(); g.held = true; }
+      const dt = Math.max(1, e.timeStamp - g.t); g.v += ((g.at - y) / dt - g.v) * 0.5; g.at = y; g.t = e.timeStamp; g.moved = d / (vh * SWIPE_LENGTH);
+    }, { passive: false });
+    el.addEventListener('touchend', (e) => drop(e.timeStamp), { passive: true }); el.addEventListener('touchcancel', () => drop(0), { passive: true });
+  }
+  function drop(time) {
+    const g = grab; grab = null; if (!g?.own) return;
+    const v = time && time - g.t < 80 ? (g.v * 1000) / (vh * SWIPE_LENGTH) : 0, want = g.moved + v * 0.12;     // projects per second; a quick flick counts for more
+    goal = clamp(g.base + (Math.abs(want) > 0.16 ? Math.sign(want) : 0), 0, count);
+    const most = SWIPE_LAND * Math.abs(goal - shown); pace = clamp(v, -most, most); quiet = performance.now();
+  }
+  function follow(now, dt, box, span, target, last) {
+    const was = part, inside = target > 0 && target < last; part = target; count = last; pinned = box.top <= 1 && box.bottom >= vh - 1; gap = pinned ? 0 : box.top > 1 ? box.top / vh : (box.bottom - vh) / vh;     // how far the works still are from filling the screen, below 0 = past them
+    if (!Number.isFinite(shown) || shown === null) { shown = target; pace = 0; }
+    if (grab?.own) { const to = clamp(grab.from + grab.moved, Math.max(0, grab.base - 1), Math.min(last, grab.base + 1)); shown += (to - shown) * (1 - Math.pow(0.4, dt / 16.7)); }
+    else if (grab && grab.own === null) pace = 0;         // a finger resting on the screen
+    else if (grab || (touching && goal === null)) shown += (target - shown) * (1 - Math.pow(0.6, dt / 16.7));     // the finger is scrolling the page itself, on its way in or out
+    else {
+      if (goal !== null && !inside && Math.abs(target - goal) > 0.5 && Math.abs(target - shown) > 0.5) goal = null;     // somewhere else altogether
+      if (goal !== null && now - quiet > 600 && Math.abs(target - goal) > 0.03) goal = null;                            // moved by something other than a finger
+      if (goal === null && inside) {                      // glided in from above or below: stop at the first project you meet, with a little give
+        // (a swipe that began with that project all but in place was meant for the next one)
+        goal = near > 0 && (was <= 0 || target > 0.1) ? 1 : near < 0 && (was >= last || target < last - 0.1) ? last - 1 : was <= 0 ? 0 : was >= last ? last : Math.round(target);
+        near = 0; quiet = now; pace = was <= 0 ? 0.8 : was >= last ? -0.8 : 0;
+      }
+      if (goal === null) { shown = target; pace = 0; } else if (calm) { shown = goal; pace = 0; } else if (shown !== goal || pace) { spring(dt, SWIPE_LAND); quiet = now; }
+    }
+    if (grab ? grab.held : goal !== null) {               // keep the real scroll position on the picture you see; this also stops the phone's own glide
+      const y = scrolled() + box.top + clamp(shown, 0, last) * span; if (Math.abs(y - scrolled()) > 0.75) { pane.scrollTo(0, y); quiet = now; }
+    }
   }
   // black and white to colour: a circle with a soft white rim grows from the bottom of the picture
   const color = new WeakMap(), sheet = document.createElement('canvas');
@@ -366,17 +421,18 @@ export function createEngine({ view, pill, site }) {
   function drawWorks(now, dt) {
     const { root, items, hits } = page.works, box = root.getBoundingClientRect(), last = items.length - 1;
     const progress = clamp(-box.top / (box.height - vh), 0, 1), target = progress * last;
-    const span = (box.height - vh) / last, before = shown; land(now, progress, last, span);
-    if (goal !== null && (progress <= 0 || progress >= 1) && Math.abs(target - goal) > 0.01) release();
-    bias *= Math.exp(-dt / 220); if (Math.abs(bias) < 0.001) bias = 0;
-    if (!Number.isFinite(shown) || shown === null || calm) { shown = goal ?? target; pace = 0; }
-    else if (goal !== null) {                            // a soft spring without overshoot, exact for any frame length
-      const t = dt / 1000, x = shown - goal, c = pace + WORKS_LAND * x, e = Math.exp(-WORKS_LAND * t);
-      shown = goal + (x + c * t) * e; pace = (pace - WORKS_LAND * c * t) * e;
-      if (Math.abs(shown - goal) < 0.0005 && Math.abs(pace) < 0.005) { shown = goal; pace = 0; }
-    } else { shown += (target + bias - shown) * (1 - Math.pow(1 - (touch ? WORKS_TOUCH : WORKS_WEIGHT), dt / 16.7)); pace = dt ? ((shown - before) / dt) * 1000 : 0; }
-    if (goal !== null && !touching && now - Math.max(lastInput, lastScroll) > 130) {
-      const y = scrolled() + box.top + shown * span; if (Math.abs(y - scrolled()) > 0.75) { pane.scrollTo(0, y); mine = scrolled(); }
+    const span = (box.height - vh) / last, before = shown;
+    if (inner) follow(now, dt, box, span, target, last);
+    else {
+      land(now, progress, last);
+      if (goal !== null && (progress <= 0 || progress >= 1) && Math.abs(target - goal) > 0.01) release();
+      bias *= Math.exp(-dt / 220); if (Math.abs(bias) < 0.001) bias = 0;
+      if (!Number.isFinite(shown) || shown === null || calm) { shown = goal ?? target; pace = 0; }
+      else if (goal !== null) spring(dt, WORKS_LAND);
+      else { shown += (target + bias - shown) * (1 - Math.pow(1 - WORKS_WEIGHT, dt / 16.7)); pace = dt ? ((shown - before) / dt) * 1000 : 0; }
+      if (goal !== null && !touching && now - Math.max(lastInput, lastScroll) > 130) {
+        const y = scrolled() + box.top + shown * span; if (Math.abs(y - scrolled()) > 0.75) { pane.scrollTo(0, y); mine = scrolled(); }
+      }
     }
     const active = Math.round(shown);
     hits.forEach((el, i) => { const is = i === active && Math.abs(shown - i) < 0.3; if (el.dataset.on !== String(is)) { el.dataset.on = is; el.tabIndex = is ? 0 : -1; } });
@@ -631,8 +687,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   };
   on(window, 'pointerup', end); on(window, 'pointercancel', end);
   on(document.documentElement, 'pointerleave', () => { px = py = -1; });
-  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); helped = false; release(); }, { passive: true });
-  on(window, 'touchstart', () => { touching = true; }, { passive: true });
+  for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart', 'touchmove']) on(window, e, () => { lastInput = performance.now(); release(); }, { passive: true });
+  on(window, 'touchstart', () => { touching = true; near = !pinned && Math.abs(gap) < 0.15 ? Math.sign(gap) : 0; }, { passive: true });
   for (const e of ['touchend', 'touchcancel']) on(window, e, () => { touching = false; lastInput = performance.now(); }, { passive: true });
   on(inner ? site : window, 'scroll', () => { const y = scrolled(), own = Math.abs(y - mine) < 1.5; mine = -1; if (!own) { if (Math.abs(y - prevY) > 0.5) dir = Math.sign(y - prevY); lastScroll = performance.now(); release(); } prevY = y; }, { passive: true });
   on(window, 'wheel', (e) => {
@@ -651,7 +707,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   return {
     ripple, measure,
     setPage(next) {                                // called by every page once its HTML is in place
-      page = next; shown = goal = null; bias = pace = 0; wide = wideTo = 0; fx = fcx = fv = 0; pan.vx = pan.vy = 0; born = performance.now();
+      page = next; shown = goal = grab = null; bias = pace = part = near = 0; gap = 1; pinned = false; if (next.works) swipe(next.works.root); wide = wideTo = 0; fx = fcx = fv = 0; pan.vx = pan.vy = 0; born = performance.now();
       const all = [...(next.gallery?.media || []), ...(next.field?.media || []), ...(next.works?.items.flatMap((i) => i.tiles.map((t) => t[0])) || [])].filter((s) => s[0] !== '#');
       build(); measure();
       Promise.all(all.map((s) => picture(s).decode?.().catch(() => {}))).then(() => { if (page !== next) return; if (small && touch) new Set(all).forEach(lighten); build(); measure();
