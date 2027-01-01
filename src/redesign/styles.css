@@ -39,7 +39,7 @@ main { position: relative; }
 .works a { position: absolute; left: 50%; top: 50%; width: min(47vw, 84vh); height: 88vh; transform: translate(-50%, -50%); pointer-events: none; }
 .works a[data-on=true] { pointer-events: auto; }
 @media (max-width: 699px) { .works { --per: 44; } .works a { top: 48%; width: 94vw; height: 54vh; } }
-@media (hover: hover) { .works a, .card { cursor: none; } }
+@media (hover: hover) { .works a, .card, .project { cursor: none; } }
 footer { padding: clamp(80px, 12vw, 190px) clamp(16px, 3vw, 48px) 32px; }
 [data-rule] { height: 1px; width: 100%; }
 /* menu and footer are painted above the glass by engine.js (paintBar) */
@@ -59,7 +59,7 @@ footer { position: relative; z-index: 1; }
 @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* one project */
-.project { height: calc(var(--vh, 1vh) * 100); overflow: hidden; cursor: grab; touch-action: none; }
+.project { height: calc(var(--vh, 1vh) * 100); overflow: hidden; touch-action: none; }
 .panel { position: absolute; left: 0; top: calc(var(--vh, 1vh) * 18.9 - var(--lift)); bottom: 0; width: max(40vw, 400px); padding: 4.42vh clamp(20px, 3.7vw, 60px) 4.05vh var(--side);
   display: flex; flex-direction: column; justify-content: space-between; gap: 16px; cursor: auto; touch-action: auto; transition: opacity .5s, visibility .5s, transform .8s cubic-bezier(.2, .8, .2, 1); }
 .panel, .panel *, .back { color: var(--ink); }

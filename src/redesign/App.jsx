@@ -20,7 +20,8 @@ const read = () => {
 export default function App() {
   const view = useRef(null), site = useRef(null), pill = useRef(null), engine = useRef(null);
   const [route, setRoute] = useState(read), [ready, setReady] = useState(false), [leaving, setLeaving] = useState(false), [contact, setContact] = useState(false);
-  const now = useRef(route), toTop = () => { scrollTo(0, 0); site.current?.scrollTo(0, 0); };
+  const now = useRef(route), scrollBoth = (y) => { scrollTo(0, y); site.current?.scrollTo(0, y); }, toTop = () => scrollBoth(0);
+  const from = useRef({ route: 'projects', y: 0 }), goBack = useRef(false);      // the page a project was opened from, and how far down it was
 
   useEffect(() => {
     document.documentElement.classList.remove('pre');
@@ -35,12 +36,17 @@ export default function App() {
   useEffect(() => {
     const change = () => {
       const next = read(); if (next === now.current) { toTop(); return; }
+      const inside = (r) => r.startsWith('project-'), returning = goBack.current; goBack.current = false;
+      if (inside(next) && !inside(now.current)) from.current = { route: now.current, y: Math.max(scrollY, site.current?.scrollTop || 0) };
+      restore.current = returning ? from.current.y : 0;
       now.current = next; setLeaving(true);
       engine.current.cover(() => { toTop(); setRoute(now.current); setLeaving(false); });
     };
     addEventListener('hashchange', change); return () => removeEventListener('hashchange', change);
   }, []);
-  useLayoutEffect(() => { if (ready) engine.current.uncover(); }, [route, ready]);
+  const restore = useRef(0);
+  useLayoutEffect(() => { if (!ready) return; if (restore.current) { scrollBoth(restore.current); restore.current = 0; } engine.current.uncover(); }, [route, ready]);
+  const back = useCallback(() => { goBack.current = true; location.hash = from.current.route; }, []);
 
   const open = useCallback((e) => { e?.preventDefault(); setContact(true); }, []);
   const props = { engine: engine.current, onContact: open };
@@ -49,7 +55,7 @@ export default function App() {
   return <>
     <canvas id="view" ref={view} aria-hidden="true" />
     <div id="site" ref={site} className={leaving ? 'leaving' : ''} inert={contact ? '' : undefined}>
-      {ready && (project ? <Project key={route} project={project} {...props} />
+      {ready && (project ? <Project key={route} project={project} onBack={back} {...props} />
         : route === 'projects' ? <Projects {...props} />
         : route === 'about' ? <About {...props} />
         : <Home {...props} />)}

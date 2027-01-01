@@ -2,9 +2,9 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import Nav from '../Nav.jsx';
 import { projects } from '../data.js';
 
-export default function Project({ project: p, engine, onContact }) {
+export default function Project({ project: p, engine, onContact, onBack }) {
   const root = useRef(null), [wide, setWide] = useState(false);
-  useLayoutEffect(() => { engine.setPage({ root: root.current, field: { media: p.gallery } }); }, [engine, p]);
+  useLayoutEffect(() => { engine.setPage({ root: root.current, field: { media: p.gallery, back: onBack } }); }, [engine, p, onBack]);
   const next = projects[(projects.indexOf(p) + 1) % projects.length];
   const toggle = () => { engine.widen(!wide); setWide(!wide); };
   return (

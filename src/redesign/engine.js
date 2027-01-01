@@ -568,6 +568,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   /* ---------- the "View project" label trails the cursor ---------- */
   let pillX = 0, pillY = 0, pillA = 0;
   function drawPill(label, dt) {
+    if (label && pill.firstChild.nodeValue !== label) pill.firstChild.nodeValue = label;
     if (label && px >= 0) { if (pillA < 0.01) { pillX = px; pillY = py; } }
     if (px >= 0) { const k = calm ? 1 : 1 - Math.pow(0.82, dt / 16.7); pillX += (px - pillX) * k; pillY += (py - pillY) * k; }
     pillA += ((label ? 1 : 0) - pillA) * (calm ? 1 : 1 - Math.pow(0.86, dt / 16.7));
@@ -592,7 +593,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     pan.cx += (pan.x - pan.cx) * (calm ? 1 : 0.085); pan.cy += (pan.y - pan.cy) * (calm ? 1 : 0.085);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = PAPER; ctx.fillRect(0, 0, vw, vh);
     let label = false;
-    if (page.field) drawField();
+    if (page.field) { drawField(); label = px >= 0 && onPage && !tap?.far && !veilTo && 'Back'; }
     else {
       const p = page.gallery ? clamp(sy / vh, 0, 1) : 1;
       if (p < 1) {   // the photos stay as they are and move up slowly; the page slides over them
@@ -614,7 +615,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
 
   /* ---------- input ---------- */
   const free = (t) => t instanceof Element && !t.closest('a,button,[data-ui]');   // empty page, not a control
-  let tap = null;
+  let tap = null, onPage = false;
   on(window, 'pointerdown', (e) => {
     tap = free(e.target) ? { x: e.clientX, y: e.clientY } : null;
     if (!tap || e.button) return;
@@ -623,13 +624,15 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   on(window, 'pointermove', (e) => {
     const h = e.target instanceof Element ? e.target.closest('.nav a, footer a') : null;
     if (h !== hovered) { hovered = h; bars.forEach(paintBar); }
-    overUI = e.target instanceof Element && !!e.target.closest('[data-ui]');
+    overUI = e.target instanceof Element && !!e.target.closest('[data-ui]'); onPage = free(e.target);
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap.far = true;       // a drag, not a click
     if (e.pointerType !== 'touch') { px = e.clientX; py = e.clientY; if (!calm && vw && vh) { tx = (px / vw) * 2 - 1; ty = (py / vh) * 2 - 1; } }
     if (!dragging) return;
     const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
     if (page.field) { fx += dx * 1.2; fv = calm ? 0 : dx * 0.7; } else { pan.x += dx; if (e.pointerType !== 'touch') pan.y += dy; pan.vx = calm ? 0 : dx * 0.6; pan.vy = calm || e.pointerType === 'touch' ? 0 : dy * 0.6; }
   });
   const end = (e) => {
+    if (tap && !tap.far && !e.button && e.type === 'pointerup' && page?.field?.back && !veilTo) page.field.back();
     if (tap && e.type === 'pointerup' && page?.drop && e.clientY < vh - scrolled() && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 7) ripple(e.clientX, e.clientY);
     tap = null; dragging = false; document.documentElement.classList.remove('dragging');
   };
