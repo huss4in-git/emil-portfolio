@@ -6,6 +6,7 @@
  * so links, selection and screen readers keep working.
  * Based on Emil's own prototype (Emil_Hassan.html + selected-works.html).
  */
+import { SANS, say, track } from './font.js';
 
 /* FEEL: tweak these */
 const PARALLAX = 38;                     // how far gallery tiles follow the cursor, px
@@ -27,7 +28,6 @@ const COLOR_IN = 950, COLOR_OUT = 800;   // selected works: black and white to c
 const FROST_IN = 850, FROST_OUT = 650;   // ms
 
 const PAPER = '#fff', INK = '#141416', MAX = 4;
-const SANS = '"Helvetica Now Display","Helvetica Neue",Helvetica,Arial,sans-serif';
 const SERIF = '"EB Garamond",Georgia,serif';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mod = (n, m) => ((n % m) + m) % m;
@@ -242,9 +242,9 @@ export function createEngine({ view, pill, site }) {
     while ((n = walk.nextNode())) {
       if (!n.textContent.trim()) continue;
       const cs = getComputedStyle(n.parentElement), link = n.parentElement.closest('a'); range.selectNodeContents(n);
-      const q = range.getBoundingClientRect(); g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      const q = range.getBoundingClientRect(); g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const t = g.measureText(n.textContent), base = Math.round((q.top - R.top + (q.height - t.fontBoundingBoxAscent - t.fontBoundingBoxDescent) / 2 + t.fontBoundingBoxAscent) * dpr) / dpr;
-      g.fillText(n.textContent, q.left - R.left, base, q.width + 2);
+      say(g, n.textContent, q.left - R.left, base, parseFloat(cs.letterSpacing) || 0);
       if (link && (link === hovered || link.hasAttribute('aria-current'))) g.fillRect(q.left - R.left, base + 4, q.width, 1);
     }
     el.querySelectorAll('[data-rule]').forEach((l) => { const q = l.getBoundingClientRect(); g.fillRect(q.left - R.left, Math.round(q.top - R.top), q.width, 1); });
@@ -413,11 +413,10 @@ export function createEngine({ view, pill, site }) {
     const ly0 = cy0, m = vw * 0.058;
     ctx.save(); ctx.beginPath(); ctx.rect(0, ly0 - lh / 2, vw, lh); ctx.clip();
     ctx.fillStyle = INK; ctx.textBaseline = 'middle'; ctx.font = `400 ${fs}px ${SANS}`; ctx.textAlign = 'left';
-    const nw = ctx.measureText('02').width;
-    ctx.textAlign = 'left'; ctx.fillText(all, m + nw, ly0 + fs * 0.04);
+    const sp = track.label * fs, np = track.number * fs, nw = ctx.measureText('02').width + np * 2;
+    say(ctx, all, m + nw, ly0 + fs * 0.04, np);
     items.forEach((p, i) => { const y = ly0 + (i - r) * lh + fs * 0.04; if (Math.abs(i - r) > 1.1) return;
-      ctx.textAlign = 'right'; ctx.fillText(String(i + 1).padStart(2, '0'), m + nw, y);
-      ctx.textAlign = 'right'; ctx.fillText(p.name.toUpperCase(), vw - m, y); });
+      say(ctx, String(i + 1).padStart(2, '0'), m, y, np); say(ctx, p.name.toUpperCase(), vw - m, y, sp, 1); });
     ctx.restore();
     return over && 'View project';
   }
@@ -426,9 +425,10 @@ export function createEngine({ view, pill, site }) {
   const strip = document.createElement('canvas'), letters = document.createElement('canvas');
   function sideLabels(items, all, r, y) {
     const fs = clamp(vw * 0.077, 24, 40), lh = Math.ceil(fs * 1.15), len = Math.min(vh, Math.ceil(fs * 10)), W2 = Math.round(lh * dpr), H2 = Math.round(len * dpr);
-    const number = (g) => { g.textAlign = 'left'; const nw = g.measureText('02').width, x0 = -(nw + g.measureText(all).width) / 2; g.fillText(all, x0 + nw, fs * 0.04);
-      g.textAlign = 'right'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(String(i + 1).padStart(2, '0'), x0 + nw, (i - r) * lh + fs * 0.04); }); };
-    const name = (g) => { g.textAlign = 'center'; items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) g.fillText(p.name.toUpperCase(), 0, (i - r) * lh + fs * 0.04); }); };
+    const sp = track.label * fs, np = track.number * fs;
+    const number = (g) => { const nw = g.measureText('02').width + np * 2, x0 = -(nw + g.measureText(all).width + np * (all.length - 1)) / 2; say(g, all, x0 + nw, fs * 0.04, np);
+      items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) say(g, String(i + 1).padStart(2, '0'), x0, (i - r) * lh + fs * 0.04, np); }); };
+    const name = (g) => items.forEach((p, i) => { if (Math.abs(i - r) <= 1.1) say(g, p.name.toUpperCase(), 0, (i - r) * lh + fs * 0.04, sp, 0.5); });
     if (gl) {                                            // only the letters are drawn here, and only when they roll; the shader turns them black or white
       const at = (x) => Math.round((x - lh / 2) * dpr) / dpr, key = r.toFixed(3);
       Object.assign(labels, { on: true, top: Math.round((y - len / 2) * dpr) / dpr, w: W2 / dpr, h: H2 / dpr, left: at(24), right: at(vw - 24) });
@@ -519,7 +519,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
       const link = el.closest('a,button'), reveal = !!el.closest('[data-reveal]');
       for (const m of n.textContent.matchAll(/[^\s-]*-|[^\s-]+/g)) {
         range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
-        words.push({ text: m[0], font, color, spacing: cs.letterSpacing, link, reveal, line: !!el.closest('[data-line]'), ...pin(el, range.getBoundingClientRect()) });
+        words.push({ text: m[0], font, sans: font.includes('Helvetica'), color, spacing: cs.letterSpacing, link, reveal, line: !!el.closest('[data-line]'), ...pin(el, range.getBoundingClientRect()) });
       }
     }
     root.querySelectorAll('.shot').forEach((el) => { const m = el.querySelector('img,video'); shots.push({ el, src: el.dataset.src || m?.src, link: el.closest('a'), t: hovers.get(el) || 0, ...pin(el, el.getBoundingClientRect()) }); });
@@ -553,7 +553,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
       const t = ctx.measureText(w.text), base = y + (w.h - t.fontBoundingBoxAscent - t.fontBoundingBoxDescent) / 2 + t.fontBoundingBoxAscent;
       // words arrive one after another as they are scrolled into view
       ctx.globalAlpha = w.reveal && !calm ? 0.1 + 0.9 * smooth((vh * 0.94 - y - (w.x / vw) * vh * 0.05) / (vh * 0.2)) : 1;
-      ctx.fillStyle = w.color; ctx.fillText(w.text, w.x, snap(base), w.w + 2);
+      ctx.fillStyle = w.color; if (w.sans) say(ctx, w.text, w.x, snap(base), parseFloat(w.spacing) || 0); else ctx.fillText(w.text, w.x, snap(base), w.w + 2);
       if (w.line !== !!w.link?.matches(':hover') && w.link) ctx.fillRect(w.x, base + parseFloat(w.font.split(' ')[1]) * 0.18, w.w, 1);
     }
     ctx.globalAlpha = 1; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
