@@ -110,7 +110,7 @@ const VERT = `attribute vec2 p; varying vec2 uv;
 void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 const FRAG = `precision highp float;
 varying vec2 uv; uniform sampler2D tex; uniform vec2 size; uniform vec4 rip[${MAX}]; uniform vec3 tint;
-uniform float bend, lens, fringe; uniform vec4 panel, navBox, footBox; uniform sampler2D navTex, footTex;
+uniform float bend, lens, fringe; uniform vec4 panel, navBox, footBox; uniform sampler2D navTex, footTex; uniform float details;   // details: -1 on pages with a footer, otherwise how visible "Show details" is
 uniform sampler2D labTex; uniform vec4 lab; uniform vec2 labX;   // sideways labels on phones: top, width, height, strength; left edges
 float ink2d(sampler2D t, vec4 b, vec2 p){ vec2 q = (p - b.xy)/b.zw; return b.z > 0. && q.x >= 0. && q.x <= 1. && q.y >= 0. && q.y <= 1. ? texture2D(t, q).a : 0.; }
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -182,7 +182,9 @@ void main(){
     col += step(.985, g)*.1*smoothstep(.55,.75,lum)*smoothstep(.02,.1,1. - lum);     // light specks in the pale parts
     col -= step(.6, hash(floor(px*.5)+2.7))*step(.92, g)*.1*(1. - smoothstep(.36,.55,lum));                        // dark specks in the deep parts
   }
-  col = mix(col, vec3(.078,.078,.086), ink2d(footTex, footBox, px));
+  float f = ink2d(footTex, footBox, px);
+  if(details < 0.) col = mix(col, vec3(.078,.078,.086), f);
+  else if(f > 0.){ float g = 1. - dot(col, vec3(.3,.59,.11)); for(int i=0;i<4;i++) g = g < .5 ? 2.*g*g : 1. - 2.*(1.-g)*(1.-g); col = mix(col, vec3(mix(.078, 1., g)), f*details); }   // black, or white over dark pictures
   float m = ink2d(navTex, navBox, px); col = mix(col, 1. - col, m);     // the menu inverts over what is behind it
   gl_FragColor = vec4(col,1.);
 }`;
@@ -217,10 +219,10 @@ export function createEngine({ view, pill, site }) {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']])
       gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
-    uni = Object.fromEntries(['size', 'rip', 'tint', 'bend', 'lens', 'fringe', 'panel', 'navBox', 'footBox', 'navTex', 'footTex', 'labTex', 'lab', 'labX'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    uni = Object.fromEntries(['size', 'rip', 'tint', 'bend', 'lens', 'fringe', 'panel', 'navBox', 'footBox', 'navTex', 'footTex', 'details', 'labTex', 'lab', 'labX'].map((n) => [n, gl.getUniformLocation(prog, n)]));
   }
   /* menu and footer: sharp, above the glass, and drawn in the same frame as the page so they can't slip against it */
-  const bars = ['.nav', 'footer'].map((sel, i) => {
+  const bars = ['.nav', 'footer, .back'].map((sel, i) => {
     const bar = { sel, el: null, c: document.createElement('canvas'), x: 0, w: 0, h: 0, unit: i + 1, tex: null };
     if (gl) { bar.tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, bar.tex);
       for (const [k, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
@@ -237,15 +239,15 @@ export function createEngine({ view, pill, site }) {
     const R = el.getBoundingClientRect(), g = bar.c.getContext('2d'), range = document.createRange();
     bar.c.width = Math.max(1, Math.round(R.width * dpr)); bar.c.height = Math.max(1, Math.round(R.height * dpr));
     bar.x = R.left; bar.w = bar.c.width / dpr; bar.h = bar.c.height / dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = bar.sel === '.nav' ? '#fff' : INK; g.textBaseline = 'alphabetic';
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); const show = el.matches('.back'); g.fillStyle = show || bar.sel === '.nav' ? '#fff' : INK; g.textBaseline = 'alphabetic';
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = walk.nextNode())) {
       if (!n.textContent.trim()) continue;
-      const cs = getComputedStyle(n.parentElement), link = n.parentElement.closest('a'); range.selectNodeContents(n);
+      const cs = getComputedStyle(n.parentElement), link = n.parentElement.closest('a,button'); range.selectNodeContents(n);
       const q = range.getBoundingClientRect(); g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const t = g.measureText(n.textContent), base = Math.round((q.top - R.top + (q.height - t.fontBoundingBoxAscent - t.fontBoundingBoxDescent) / 2 + t.fontBoundingBoxAscent) * dpr) / dpr;
       say(g, n.textContent, q.left - R.left, base, parseFloat(cs.letterSpacing) || 0);
-      if (link && (link === hovered || link.hasAttribute('aria-current'))) g.fillRect(q.left - R.left, base + 4, q.width, 1);
+      if (show) g.fillRect(q.left - R.left, base + 3, q.width, link === hovered ? 2 : 1); else if (link && (link === hovered || link.hasAttribute('aria-current'))) g.fillRect(q.left - R.left, base + 4, q.width, 1);
     }
     el.querySelectorAll('[data-rule]').forEach((l) => { const q = l.getBoundingClientRect(); g.fillRect(q.left - R.left, Math.round(q.top - R.top), q.width, 1); });
     if (gl) { gl.activeTexture(gl.TEXTURE0 + bar.unit); gl.bindTexture(gl.TEXTURE_2D, bar.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bar.c); gl.activeTexture(gl.TEXTURE0); }
@@ -254,11 +256,12 @@ export function createEngine({ view, pill, site }) {
 
   const flat = gl ? null : view.getContext('2d');   // no WebGL: same page, no bending
 
+  const details = () => smooth((wide - 0.5) / 0.5) * (1 - smooth(veil));
   function present(now) {
     if (!gl) {
       flat.drawImage(scene, 0, 0);
-      bars.forEach((b) => { if (!b.w) return; flat.globalCompositeOperation = b.sel === '.nav' ? 'difference' : 'source-over'; flat.drawImage(b.c, Math.round(b.x * dpr), Math.round(barY(b) * dpr)); });
-      flat.globalCompositeOperation = 'source-over'; return;
+      bars.forEach((b) => { if (!b.w) return; flat.globalCompositeOperation = b.sel === '.nav' || page?.field ? 'difference' : 'source-over'; flat.globalAlpha = b.sel !== '.nav' && page?.field ? details() : 1; flat.drawImage(b.c, Math.round(b.x * dpr), Math.round(barY(b) * dpr)); });
+      flat.globalCompositeOperation = 'source-over'; flat.globalAlpha = 1; return;
     }
     ripples = ripples.filter((r) => now - r.at < RIPPLE_TIME);
     const data = new Float32Array(MAX * 4);
@@ -268,7 +271,7 @@ export function createEngine({ view, pill, site }) {
     gl.uniform2f(uni.size, vw, vh); gl.uniform4fv(uni.rip, data); gl.uniform3fv(uni.tint, RIPPLE_TINT);
     gl.uniform1f(uni.bend, RIPPLE_BEND); gl.uniform1f(uni.lens, GLASS_HEIGHT); gl.uniform1f(uni.fringe, GLASS_FRINGE);
     bars.forEach((b, i) => { const n = i ? 'foot' : 'nav'; gl.uniform1i(uni[n + 'Tex'], b.unit); if (b.w) gl.uniform4f(uni[n + 'Box'], b.x, barY(b), b.w, b.h); else gl.uniform4f(uni[n + 'Box'], 0, 0, 0, 0); });
-    gl.uniform1i(uni.labTex, 3); gl.uniform4f(uni.lab, labels.top, labels.w, labels.h, labels.on ? 1 - smooth(veil) : 0); gl.uniform2f(uni.labX, labels.left, labels.right);
+    gl.uniform1f(uni.details, page?.field ? details() : -1); gl.uniform1i(uni.labTex, 3); gl.uniform4f(uni.lab, labels.top, labels.w, labels.h, labels.on ? 1 - smooth(veil) : 0); gl.uniform2f(uni.labX, labels.left, labels.right);
     const p = page?.field ? panelRect() : [0, 0, 0, 0]; gl.uniform4f(uni.panel, ...p);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -457,6 +460,9 @@ export function createEngine({ view, pill, site }) {
   /* ---------- project page: pictures drift behind frosted glass ---------- */
   const SLOTS = [[355, 170, 356, 200], [203, 460, 316, 178], [987, 163, 331, 186], [746, 412, 368, 207],
     [1560, 178, 350, 197], [1310, 452, 340, 191], [2110, 160, 340, 191], [1880, 418, 330, 186]];
+  // phones: two more rows further down, behind the glass, so they are there when it slides away
+  const LOWER = [[60, 738, 340, 192], [430, 992, 330, 186], [700, 738, 350, 197], [1010, 992, 356, 200],
+    [1270, 738, 331, 186], [1600, 992, 340, 191], [1850, 738, 350, 197], [2200, 992, 316, 178]];
   const WORLD = 2450; let wide = 0, wideTo = 0, fx = 0, fcx = 0, fv = 0;
   function panelRect() {
     const slide = 1 - smooth(1 - wide);
@@ -469,8 +475,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     fcx += (fx - fcx) * (calm ? 1 : 0.1);
     const media = page.field.media, k = small ? (vh * 0.44) / 540 : (vw / 1200 + vh / 675) / 2, world = WORLD * k;
     const y0 = small ? vh * 0.09 - 163 * k * 0.6 : vh / 2 - 337.5 * k, list = [];
-    SLOTS.forEach(([x, y, w, h], i) => {
-      const depth = 0.5 + rand(i + 3) * 0.5, src = media[i % media.length];
+    (small ? SLOTS.concat(LOWER) : SLOTS).forEach(([x, y, w, h], i) => {
+      const depth = 0.5 + rand(i + 3) * 0.5, src = media[(i > 7 ? i - 6 : i) % media.length];   // the lower rows start two further on, so neighbours differ
       let ww = w * k, hh = h * k; const m = src[0] === '#' ? null : picture(src);
       if (m && widthOf(m) && widthOf(m) / heightOf(m) < 1.3) { const r = widthOf(m) / heightOf(m); ww = hh * 1.12 * r; hh *= 1.12; }
       const X = mod(x * k + fcx + ww + 160, world) - ww - 160 - mx * depth * 16, Y = y0 + y * k - my * depth * 10;
@@ -481,8 +487,8 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     ctx.drawImage(panelShadow(w, h), x - 60, y - 60, w + 120, h + 120);
     ctx.save(); panelPath(ctx, x, y, w, h); ctx.clip(); ctx.fillStyle = PAPER; ctx.fillRect(x, y, w, h);
     ctx.globalCompositeOperation = 'multiply';
-    const soft = GLASS_BLUR * k, pad = soft * 3, lift2 = small ? vh * 0.36 : 0;               // on phones the glow is pulled down into the panel
-    for (const t of list) if (t.X - pad < x + w && t.X + t.ww + pad > x) ctx.drawImage(blurred(t.src, t.ww, t.hh, soft, pad, 0.15), t.X - pad, t.Y - pad + lift2, t.ww + pad * 2, t.hh + pad * 2);
+    const soft = GLASS_BLUR * k, pad = soft * 3;
+    for (const t of list) if (t.X - pad < x + w && t.X + t.ww + pad > x && t.Y + t.hh + pad > y) ctx.drawImage(blurred(t.src, t.ww, t.hh, soft, pad, 0.15), t.X - pad, t.Y - pad, t.ww + pad * 2, t.hh + pad * 2);
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = small ? 'rgba(248,248,248,.4)' : GLASS_TINT; ctx.fillRect(x, y, w, h);
     ctx.restore();
@@ -622,7 +628,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     if (page?.field || (page?.gallery && e.clientY < vh - scrolled())) { dragging = true; lx = e.clientX; ly = e.clientY; pan.vx = pan.vy = fv = 0; document.documentElement.classList.add('dragging'); }
   });
   on(window, 'pointermove', (e) => {
-    const h = e.target instanceof Element ? e.target.closest('.nav a, footer a') : null;
+    const h = e.target instanceof Element ? e.target.closest('.nav a, footer a, .back') : null;
     if (h !== hovered) { hovered = h; bars.forEach(paintBar); }
     overUI = e.target instanceof Element && !!e.target.closest('[data-ui]'); onPage = free(e.target);
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap.far = true;       // a drag, not a click

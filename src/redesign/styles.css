@@ -62,21 +62,22 @@ footer { position: relative; z-index: 1; }
 .project { height: calc(var(--vh, 1vh) * 100); overflow: hidden; touch-action: none; }
 .panel { position: absolute; left: 0; top: calc(var(--vh, 1vh) * 18.9 - var(--lift)); bottom: 0; width: max(40vw, 400px); padding: 4.42vh clamp(20px, 3.7vw, 60px) 4.05vh var(--side);
   display: flex; flex-direction: column; justify-content: space-between; gap: 16px; cursor: auto; touch-action: auto; transition: opacity .5s, visibility .5s, transform .8s cubic-bezier(.2, .8, .2, 1); }
-.panel, .panel *, .back { color: var(--ink); }
+.panel, .panel * { color: var(--ink); }
 .panel-text { overflow: auto; scrollbar-width: thin; }
 .panel h1 { font-size: clamp(32px, 3.125vw, 56px); line-height: 1.05; } .panel .type { font-size: clamp(15px, 1.172vw, 20px); margin-top: 2px; }
 .panel .about { font-size: clamp(15px, 1.172vw, 20px); line-height: 1.2; margin-top: 5.83vh; }
 .panel h2 { font: 500 clamp(14px, 1.172vw, 20px)/1.3 var(--sans); letter-spacing: var(--t-card, -.01em); margin: 8.5vh 0 3.5px; } .panel li { font-size: clamp(15px, 1.172vw, 20px); line-height: 1.2; }
 .panel-links { display: flex; justify-content: space-between; font-size: clamp(15px, 1.172vw, 20px); }
-.panel-links > *, .back { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; padding: 10px 0; }
+.panel-links > * { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; padding: 10px 0; }
 .panel-links > *:hover { text-decoration-thickness: 2px; }
 .panel :focus-visible, .back:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .wide .panel { opacity: 0; visibility: hidden; transform: translateX(-40%); }
-.back { position: absolute; left: var(--side); bottom: 3.4vh; font-size: clamp(15.5px, 1.2vw, 20px); background: #fff; padding: 10px 14px; opacity: 0; visibility: hidden; transition: opacity .5s .2s; }
-.wide .back { opacity: 1; visibility: visible; }
+/* plain underlined text in the place of "View Project"; engine.js paints it, so it can turn white over dark pictures */
+.back { position: absolute; left: calc(var(--side) - 12px); bottom: 4.05vh; font-size: clamp(15px, 1.172vw, 20px); padding: 10px 12px; visibility: hidden; }
+.wide .back { visibility: visible; }
 .leaving .panel { opacity: 0; transition-duration: .25s; }
 @keyframes in { from { opacity: 0; } } .panel { animation: in .7s .1s both; } .wide .panel, .leaving .panel { animation: none; }
-@media (max-width: 699px) { .panel { width: 100%; top: calc(var(--vh, 1vh) * 42); padding-top: 22px; padding-bottom: 12px; } .panel .about { margin-top: 18px; } .panel h2 { margin-top: 22px; } .wide .panel { transform: translateY(40%); } }
+@media (max-width: 699px) { .panel { width: 100%; top: calc(var(--vh, 1vh) * 42); padding-top: 22px; padding-bottom: 12px; } .panel .about { margin-top: 18px; } .panel h2 { margin-top: 22px; } .wide .panel { transform: translateY(40%); } .back { bottom: 12px; } }
 
 /* about */
 .lead { padding: clamp(90px, 12vw, 190px) var(--side) clamp(70px, 9vw, 150px); font-size: clamp(30px, 4.7vw, 82px); line-height: 1.12; letter-spacing: -.01em; }
