@@ -13,7 +13,6 @@
 const files = import.meta.glob('./images/*.jpg', { eager: true, import: 'default' });
 const img = (name) => files[`./images/${name}.jpg`];
 
-export const PROJECT_COUNT = 21; // the (21) in the menu, as in the design
 
 export const contact = {
   email: 'hello@example.com', // placeholder from the current site
@@ -120,3 +119,6 @@ export const about = {
   ],
   outside: ['Music, live culture & visual worlds', 'TouchDesigner and things that react', 'Unity, spatial ideas & digital play', 'Coffee, objects & printed matter', 'Learning instruments, badly but enthusiastically'],
 };
+
+// the small number next to Projects in the menu: counts the projects above by itself
+export const PROJECT_COUNT = projects.length;
