@@ -197,7 +197,9 @@ export function createEngine({ view, pill, site }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = document.createElement('canvas');
   const ctx = scene.getContext('2d');
-  let vw, vh, dpr = Math.min(devicePixelRatio || 1, 2), page = null, alive = true, small = false;
+  // full: as sharp as the screen, up to 2. dpr: the page itself, lower on weak computers. out: menu, footer and the finished picture, always full
+  const full = () => Math.min(devicePixelRatio || 1, 2);
+  let vw, vh, dpr = full(), out = dpr, page = null, alive = true, small = false;
   let words = [], shots = [], rules = [], fills = [], dots = [], live = [];
   let born = performance.now(), lastDraw = 0, veil = 0, veilTo = 0, veilDone = null;
   let px = -1, py = -1, tx = 0, ty = 0, mx = 0, my = 0, overUI = false;
@@ -237,22 +239,22 @@ export function createEngine({ view, pill, site }) {
   function paintBar(bar) {
     const el = (bar.el = page?.root?.querySelector(bar.sel) || null); if (!el) { bar.w = 0; return; }
     const R = el.getBoundingClientRect(), g = bar.c.getContext('2d'), range = document.createRange();
-    bar.c.width = Math.max(1, Math.round(R.width * dpr)); bar.c.height = Math.max(1, Math.round(R.height * dpr));
-    bar.x = R.left; bar.w = bar.c.width / dpr; bar.h = bar.c.height / dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); const show = el.matches('.back'); g.fillStyle = show || bar.sel === '.nav' ? '#fff' : INK; g.textBaseline = 'alphabetic';
+    bar.c.width = Math.max(1, Math.round(R.width * out)); bar.c.height = Math.max(1, Math.round(R.height * out));
+    bar.x = R.left; bar.w = bar.c.width / out; bar.h = bar.c.height / out;
+    g.setTransform(out, 0, 0, out, 0, 0); const show = el.matches('.back'); g.fillStyle = show || bar.sel === '.nav' ? '#fff' : INK; g.textBaseline = 'alphabetic';
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = walk.nextNode())) {
       if (!n.textContent.trim()) continue;
       const cs = getComputedStyle(n.parentElement), link = n.parentElement.closest('a,button'); range.selectNodeContents(n);
       const q = range.getBoundingClientRect(); g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const t = g.measureText(n.textContent), base = Math.round((q.top - R.top + (q.height - t.fontBoundingBoxAscent - t.fontBoundingBoxDescent) / 2 + t.fontBoundingBoxAscent) * dpr) / dpr;
+      const t = g.measureText(n.textContent), base = Math.round((q.top - R.top + (q.height - t.fontBoundingBoxAscent - t.fontBoundingBoxDescent) / 2 + t.fontBoundingBoxAscent) * out) / out;
       say(g, n.textContent, q.left - R.left, base, parseFloat(cs.letterSpacing) || 0);
       if (show) g.fillRect(q.left - R.left, base + 3, q.width, link === hovered ? 2 : 1); else if (link && (link === hovered || link.hasAttribute('aria-current'))) g.fillRect(q.left - R.left, base + 4, q.width, 1);
     }
     el.querySelectorAll('[data-rule]').forEach((l) => { const q = l.getBoundingClientRect(); g.fillRect(q.left - R.left, Math.round(q.top - R.top), q.width, 1); });
     if (gl) { gl.activeTexture(gl.TEXTURE0 + bar.unit); gl.bindTexture(gl.TEXTURE_2D, bar.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bar.c); gl.activeTexture(gl.TEXTURE0); }
   }
-  const barY = (bar) => Math.round(bar.el.getBoundingClientRect().top * dpr) / dpr;
+  const barY = (bar) => Math.round(bar.el.getBoundingClientRect().top * out) / out;
 
   const flat = gl ? null : view.getContext('2d');   // no WebGL: same page, no bending
 
@@ -286,10 +288,13 @@ export function createEngine({ view, pill, site }) {
   const pan = { x: 0, y: 0, cx: 0, cy: 0, vx: 0, vy: 0 };
   let press = 1, dragging = false, lx, ly;
 
+  let screenIs = full();
   function build() {
     vw = innerWidth; vh = inner ? site.clientHeight : innerHeight; small = vw < 700; labels.key = '';
     document.documentElement.style.setProperty('--vh', vh / 100 + 'px');   // the HTML uses exactly the same height
-    scene.width = view.width = Math.round(vw * dpr); scene.height = view.height = Math.round(vh * dpr);
+    if (full() !== screenIs) { screenIs = full(); dpr = screenIs; }                        // moved to another screen, or zoomed
+    out = gl ? full() : dpr;
+    scene.width = Math.round(vw * dpr); scene.height = Math.round(vh * dpr); view.width = Math.round(vw * out); view.height = Math.round(vh * out);
     const list = page?.gallery?.media; tiles = []; if (!list) return;
     cw = small ? 300 : clamp(vw / 3.3, 390, 560); ch = small ? 300 : 345;
     const bw = small ? 210 : 370, bh = small ? 230 : 340, reach = small ? 18 : PARALLAX;
@@ -585,12 +590,15 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
   const snap = (v) => Math.round(v * dpr) / dpr;   // whole device pixels, so everything moves as one piece
 
   /* ---------- every frame ---------- */
-  let slow = 0;
+  let slow = 0, took = 16.7, before = 0, trial = 0, steady = false;
   function frame(now) {
     if (!alive) return; requestAnimationFrame(frame); if (!page || !vw || !vh) return;   // hidden tabs can have no size at all
     const raw = now - lastDraw, dt = Math.min(50, raw); lastDraw = now;
-    slow = raw < 200 && raw > 27 ? slow + 1 : Math.max(0, slow - 2);          // weak graphics: draw fewer pixels
-    if (slow > 50 && dpr > 1) { dpr = Math.max(1, dpr - 0.5); slow = 0; build(); bars.forEach(paintBar); }
+    // weak computers: draw the page a little less sharp, but only if that really makes it faster. A steady 30 pictures a second
+    // is battery saving, not weakness, so it changes nothing.
+    if (raw < 200) { took += (raw - took) * 0.05; slow = raw > 40 ? slow + 1 : Math.max(0, slow - 2); }
+    if (trial && !--trial && took > before * 0.88) { dpr = screenIs; steady = true; build(); }      // no faster, so back to sharp for good
+    if (slow > 50 && !steady && !trial && dpr === screenIs && dpr > 1) { before = took; trial = 120; dpr = Math.max(1, dpr * 0.75); slow = 0; build(); }
     labels.on = false;
     const sy = snap(scrolled()), hold = !dragging && page.gallery && (sy > 1 || now - lastScroll < 160);
     if (hold) { pan.vx = pan.vy = 0; pan.x = pan.cx; pan.y = pan.cy; }
@@ -658,7 +666,7 @@ const w = Math.max(vw * 0.4, 400), y = vh * 0.189 - Math.max(0, clamp(vw * 0.049
     if (page.field) { if (calm) fx += k * 160; else fv = k * 14; } else if (page.gallery && scrolled() < vh) { if (calm) pan.x += k * 120; else pan.vx = k * 9; }
   });
   let timer; const again = () => { clearTimeout(timer); timer = setTimeout(() => { build(); measure(); }, 120); };
-  on(window, 'resize', () => { if (innerWidth !== vw || (inner ? site.clientHeight : innerHeight) !== vh) again(); }); on(document.fonts, 'loadingdone', again);
+  on(window, 'resize', () => { if (innerWidth !== vw || (inner ? site.clientHeight : innerHeight) !== vh || full() !== screenIs) again(); }); on(document.fonts, 'loadingdone', again);
   requestAnimationFrame(frame);
 
   return {

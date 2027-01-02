@@ -3,25 +3,22 @@
  * Emil's font is Helvetica Now Display. It is a paid font, so it is not in the project: the site uses the Helvetica
  * (or Arial, or Roboto) that is already on the visitor's device, and spaces its letters so that every word comes out
  * as wide as in Emil's PDFs.
- * With licensed files, put them in the ./fonts folder: HelveticaNowDisplay-Regular.woff2 (menu, footer, big labels) and
- * HelveticaNowDisplay-Medium.woff2 (titles). .woff, .otf and .ttf work too. Nothing else to change, the spacing adjusts by itself.
+ * Everything is Regular. With a licensed file, put it in the ./fonts folder as HelveticaNowDisplay-Regular.woff2
+ * (.woff, .otf and .ttf work too). Nothing else to change, the spacing adjusts by itself.
  */
-const files = import.meta.glob('./fonts/[Hh]elvetica*.{woff2,woff,otf,ttf}', { eager: true, query: '?url', import: 'default' });
-const pick = (name) => ['.woff2', '.woff', '.otf', '.ttf'].map((end) => Object.keys(files).find((f) => f.toLowerCase().endsWith(name + end))).find(Boolean);
-for (const [name, weight] of [['regular', '400'], ['medium', '500']]) {
-  const file = pick(name); if (file) document.fonts.add(new FontFace('Helvetica Now Display', `url("${files[file]}")`, { weight, display: 'swap' }));
-}
+const files = import.meta.glob('./fonts/[Hh]elvetica*egular.{woff2,woff,otf,ttf}', { eager: true, query: '?url', import: 'default' });
+const file = ['.woff2', '.woff', '.otf', '.ttf'].map((end) => Object.keys(files).find((f) => f.endsWith(end))).find(Boolean);
+if (file) document.fonts.add(new FontFace('Helvetica Now Display', `url("${files[file]}")`, { weight: '400', display: 'swap' }));
 
 export const SANS = '"Helvetica Now Display","Helvetica Neue",Helvetica,Arial,sans-serif';
 // how wide these words are in the PDFs, for a text size of 1
 const PDF = {
   nav: [400, { EmilHassan: 4.989, Home: 2.595, Projects: 3.439, About: 2.566, Say: 1.626, Hello: 2.156 }],
-  card: [500, { Pachakuth: 4.676, SouthWave: 5.092, Bermito: 3.524 }],
   foot: [400, { Email: 2.325, Instagram: 4.224, LinkedIn: 3.586, Behance: 3.764, rights: 2.35, reserved: 3.643 }],
   label: [400, { SOLON: 3.265, PACHAKUTH: 5.767, SOUTHWAVE: 5.962 }],
   number: [400, { '01/05': 2.443, '02/05': 2.658, '05/05': 2.695 }],
 };
-export const track = {};                 // letter spacing for each of them, in em; also --t-nav, --t-card, --t-foot for the stylesheet
+export const track = {};                 // letter spacing for each of them, in em; also --t-nav, --t-foot for the stylesheet
 const g = document.createElement('canvas').getContext('2d');
 function fit() {
   for (const [name, [weight, words]] of Object.entries(PDF)) {
